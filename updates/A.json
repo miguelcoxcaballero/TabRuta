@@ -2,15 +2,24 @@
   "schemaVersion": 1,
   "channel": "A",
   "latest": {
-    "version": "1.1.1",
-    "versionCode": 3,
-    "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.1/TabRuta-1.1.1.apk",
-    "apkSha256": "0dff9b06ad71920d9e6d705a25526203497e159acbccca4d8228515223478fba",
-    "apkSizeBytes": 22479936,
-    "changelog": "Reconexión Bluetooth, recuperación Wi-Fi y Android 11",
-    "releasedAt": "2026-12-29T17:26:36+00:00"
+    "version": "1.1.2",
+    "versionCode": 4,
+    "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.2/TabRuta-1.1.2.apk",
+    "apkSha256": "0013ab184b4495a05db372bdc0085a0c78c4b2eb777359847ae6080d12f3f3ea",
+    "apkSizeBytes": 22480200,
+    "changelog": "Conexión inalámbrica sin reinicios durante el enlace",
+    "releasedAt": "2026-12-29T18:27:10+00:00"
   },
   "releases": [
+    {
+      "version": "1.1.2",
+      "versionCode": 4,
+      "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.2/TabRuta-1.1.2.apk",
+      "apkSha256": "0013ab184b4495a05db372bdc0085a0c78c4b2eb777359847ae6080d12f3f3ea",
+      "apkSizeBytes": 22480200,
+      "changelog": "Conexión inalámbrica sin reinicios durante el enlace",
+      "releasedAt": "2026-12-29T18:27:10+00:00"
+    },
     {
       "version": "1.1.1",
       "versionCode": 3,
