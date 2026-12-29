@@ -1,0 +1,78 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/decoder/video/VideoDecoder.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/decoder/video/VideoDecoder.kt
+@@ -2,4 +2,5 @@
+ 
+ import android.media.MediaCodec
++import com.andrerinas.openheadunit.tabruta.ProjectionMeter
+ import android.media.MediaCodecInfo
+ import android.media.MediaCodecList
+@@ -1016,4 +1017,5 @@
+     /** Clears the session-scoped health counters before a new projection starts feeding frames. */
+     fun beginSession() {
++        ProjectionMeter.begin()
+         framesRenderedThisSession = 0L
+         framesFed = 0L
+@@ -1287,4 +1289,5 @@
+             // running or absent. Recovery must retain all configurations the live decoder saw.
+             val hasPicture = scanAndApplyConfig(buffer, offset, size, currentCodecType)
++            if (hasPicture && recovery == null) ProjectionMeter.input(receiverArrivalNs)
+             if (decoderPermanentlyFailed) return
+ 
+@@ -1800,4 +1803,6 @@
+                 if (!isCurrentStart(request)) return
+                 softwareVideoDecoder = decoder
++                ProjectionMeter.configure(request.surface, surfaceKind == VideoSurfaceKind.DIRECT_DISPLAY,
++                    request.width, request.height, streamFps, "FFmpeg · software")
+                 currentCodecName = if (type == CodecType.H264) "ffmpeg-h264" else "ffmpeg-hevc"
+                 running = true
+@@ -1874,4 +1879,5 @@
+         renderedThisSession = true
+         framesRenderedThisSession += renderedFrames
++        ProjectionMeter.rendered(System.nanoTime(), renderedFrames)
+         if (!loggedFirstSoftwareFrame) {
+             loggedFirstSoftwareFrame = true
+@@ -2240,6 +2246,11 @@
+                 running = true
+                 val timing = newOutputTiming()
+-                if (Build.VERSION.SDK_INT >= 23 && surfaceKind == VideoSurfaceKind.DIRECT_DISPLAY && presentationController != null)
+-                    VideoRenderedFeedbackApi23.install(candidate, timing)
++                val direct = surfaceKind == VideoSurfaceKind.DIRECT_DISPLAY
++                ProjectionMeter.configure(request.surface, direct, width, height, streamFps, bestCodec)
++                if (Build.VERSION.SDK_INT >= 23 && direct) {
++                    VideoRenderedFeedbackApi23.install(candidate, timing) { timeNs ->
++                        if (decoderGeneration == request.generation) ProjectionMeter.rendered(timeNs)
++                    }
++                }
+                 clearFrameQueue()
+                 val newOutputThread = Thread {
+--- a/app/src/main/java/com/andrerinas/openheadunit/decoder/video/GalVideoOutputTiming.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/decoder/video/GalVideoOutputTiming.kt
+@@ -273,6 +273,9 @@
+ @RequiresApi(23)
+ internal object VideoRenderedFeedbackApi23 {
+-    fun install(codec: MediaCodec, timing: GalVideoOutputTiming) {
+-        codec.setOnFrameRenderedListener({ _, pts, actualNs -> timing.onFrameRendered(pts, actualNs) }, Handler(Looper.getMainLooper()))
++    fun install(codec: MediaCodec, timing: GalVideoOutputTiming, rendered: (Long) -> Unit) {
++        codec.setOnFrameRenderedListener({ _, pts, actualNs ->
++            timing.onFrameRendered(pts, actualNs)
++            rendered(actualNs)
++        }, Handler(Looper.getMainLooper()))
+     }
+ }
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/CommManager.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/CommManager.kt
+@@ -2003,4 +2003,5 @@
+                     try {
+                         // Explicitly stop and release decoders to prevent MediaCodec finalize() timeouts
++                        com.andrerinas.openheadunit.tabruta.ProjectionMeter.finish()
+                         videoDecoder.stop("CommManager: doDisconnect")
+                     } finally {
+--- a/app/src/main/java/com/andrerinas/openheadunit/view/PerformanceOverlay.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/view/PerformanceOverlay.kt
+@@ -223,4 +223,6 @@
+ 
+     private fun buildText(fpsSnapshot: Int?, lastFrameSnapshot: Long, link: LinkRate?): String {
++        if (fields.size == 1 && PerformanceOverlayField.FPS in fields)
++            return com.andrerinas.openheadunit.tabruta.ProjectionMeter.label()
+         val metrics = sampler.sample(sources)
+         val frameAgeMs = if (lastFrameSnapshot > 0L) {

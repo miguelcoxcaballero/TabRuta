@@ -2,6 +2,7 @@
 """Comprueba la firma y los requisitos de instalación del APK de la Galaxy Tab S8."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import re
 import struct
@@ -37,9 +38,12 @@ def check_so(name, data):
 
 def check(apk):
     cert = tool("apksigner", "verify", "--verbose", "--print-certs", str(apk))
+    signing = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})$", cert, re.M)
+    require(signing == ["19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2"],
+            "La firma no permite actualizar TabRuta 1.0.0")
     tool("zipalign", "-c", "-P", "16", "4", str(apk))
     info = tool("aapt", "dump", "badging", str(apk))
-    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='1' versionName='1.0.0'",
+    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='2' versionName='1.1.0'",
                   "sdkVersion:'31'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
                   "launchable-activity: name='com.andrerinas.openheadunit.main.MainActivity'",
                   "native-code: 'arm64-v8a'"]:
@@ -47,12 +51,31 @@ def check(apk):
     require("application-debuggable" not in info, "La compilación es de depuración")
     permissions = set(re.findall(r"uses-permission(?:-sdk-\d+)?: name='android.permission.([^']+)'", info))
     needed = {"RECORD_AUDIO", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-              "FOREGROUND_SERVICE_MICROPHONE", "INTERNET", "BLUETOOTH_CONNECT", "NEARBY_WIFI_DEVICES"}
+              "FOREGROUND_SERVICE_MICROPHONE", "INTERNET", "BLUETOOTH_CONNECT", "NEARBY_WIFI_DEVICES",
+              "BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION",
+              "CHANGE_WIFI_STATE", "ACCESS_WIFI_STATE", "REQUEST_INSTALL_PACKAGES"}
     require(needed <= permissions, f"Faltan permisos para la proyección {needed - permissions}")
     forbidden = {"SYSTEM_ALERT_WINDOW", "READ_CONTACTS", "RECEIVE_BOOT_COMPLETED", "ACCESS_BACKGROUND_LOCATION",
-                 "REQUEST_INSTALL_PACKAGES", "MANAGE_EXTERNAL_STORAGE", "QUERY_ALL_PACKAGES", "CAMERA"}
+                 "INSTALL_PACKAGES", "MANAGE_EXTERNAL_STORAGE", "QUERY_ALL_PACKAGES", "CAMERA"}
     require(not permissions & forbidden, f"Revisa permisos ajenos a la proyección {permissions & forbidden}")
+    manifest = tool("aapt", "dump", "xmltree", str(apk), "AndroidManifest.xml")
+    components = re.split(r"^      E: ", manifest, flags=re.MULTILINE)
+    for name in ("UpdateActivity", "InstallActivity", "InstallReceiver", "UpdateFileProvider"):
+        matches = [c for c in components if f'"com.inhouse.services.updater.{name}"' in c]
+        require(len(matches) == 1 and re.search(r"android:exported[^\n]*\)0x0\s", matches[0]),
+                f"Falta el componente privado {name}")
+        if name == "UpdateFileProvider":
+            require('"io.github.miguelcoxcaballero.tabruta.update-provider"' in matches[0] and
+                    "android:grantUriPermissions" in matches[0], "Falta el proveedor del instalador Inhouse")
     with zipfile.ZipFile(apk) as archive:
+        config = json.loads(archive.read("assets/updates/config.json"))
+        require(config == {"appName": "TabRuta", "appId": "tabruta",
+                           "repository": "miguelcoxcaballero/TabRuta"}, "Destino de actualizaciones inesperado")
+        lock = json.loads((Path(__file__).resolve().parents[1] / "inhouse-updater.lock.json").read_text())
+        for path, entry in lock["files"].items():
+            if path.startswith("vendor/inhouse-services-updater/web/"):
+                data = archive.read("assets/updates/" + Path(path).name)
+                require(hashlib.sha256(data).hexdigest() == entry["sha256"], f"Se ha alterado {path}")
         require(archive.testzip() is None, "Archivo ZIP dañado")
         for doc in ["LICENSE", "NOTICE.md", "COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt", "licenses/ffmpeg/COPYING.LGPLv2.1",
                     "licenses/libusb-LGPL.txt", "licenses/google-sans-OFL.txt", "licenses/material-symbols-APACHE.txt"]:
@@ -63,7 +86,7 @@ def check(apk):
         for entry in native:
             require(entry.startswith("lib/arm64-v8a/"), f"ABI inesperada en {entry}")
             check_so(entry, archive.read(entry))
-    print("TabRuta 1.0.0 · Android 12+ · ARM64 · distribución firmada")
+    print("TabRuta 1.1.0 · Android 12+ · ARM64 · distribución firmada")
     print(f"{len(native)} bibliotecas nativas. Segmentos y archivo alineados para 16 KB.")
     print(next(line for line in cert.splitlines() if "certificate SHA-256 digest" in line))
     print(hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name)
@@ -76,5 +99,5 @@ if __name__ == "__main__":
         check(parser.parse_args().apk.resolve())
     except subprocess.CalledProcessError as error:
         sys.exit(error.output or str(error))
-    except (ValueError, OSError, zipfile.BadZipFile, struct.error) as error:
+    except (ValueError, OSError, KeyError, zipfile.BadZipFile, struct.error) as error:
         sys.exit(str(error))

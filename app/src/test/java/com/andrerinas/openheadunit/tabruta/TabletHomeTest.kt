@@ -57,7 +57,10 @@ class TabletHomeTest {
         assertEquals(Settings.FullscreenMode.IMMERSIVE, settings.fullscreenMode)
         assertEquals(Settings.VideoFitMode.FILL, settings.videoFitMode)
         assertEquals(Settings.ViewMode.SURFACE, settings.viewMode)
-        assertEquals(Picture.ADAPTIVE, Picture.current(settings))
+        assertEquals(Picture.BALANCED, Picture.current(settings))
+        assertEquals(60, settings.fpsLimit)
+        assertTrue(settings.debugVideoLowLatency)
+        assertFalse(settings.forceSoftwareDecoding)
         assertTrue(settings.enableAudioSink)
         assertTrue(settings.useHeadUnitMicrophone)
         assertFalse(settings.mapsAudioOnly)
@@ -134,6 +137,41 @@ class TabletHomeTest {
             assertFalse(settings.videoProfileStarvationCapStored)
             assertEquals(0, settings.dpiPixelDensity)
         }
+    }
+
+    @Test fun upgradeResetsOnlyFailedPairingAndBalancesTheOldAutoProfile() {
+        val s = Settings(context)
+        context.getSharedPreferences("tabruta", Context.MODE_PRIVATE).edit().putInt("tablet-profile", 1).apply()
+        Picture.ADAPTIVE.applyTo(s)
+        s.dpiPixelDensity = 310
+        s.mapsAudioOnly = true
+        s.useHeadUnitMicrophone = false
+        s.hasAcceptedDisclaimer = true
+        TabletProfile.select(s, Link.WIRELESS)
+        s.connectionIssueBssidAtEpochMs = 12345L
+        TabletProfile.install(context, s)
+        assertEquals(Picture.BALANCED, Picture.current(s))
+        assertTrue(s.debugVideoLowLatency)
+        assertFalse(s.showsWifi())
+        assertTrue(s.mapsAudioOnly && s.hasAcceptedDisclaimer)
+        assertFalse(s.useHeadUnitMicrophone)
+        assertEquals(265, s.dpiPixelDensity)
+        assertEquals(12345L, s.connectionIssueBssidAtEpochMs)
+        Picture.COOL.applyTo(s)
+        TabletProfile.install(context, s)
+        assertEquals(Picture.COOL, Picture.current(s))
+    }
+
+    @Test fun upgradeKeepsExplicitQualityAndWorkingPhone() {
+        val s = Settings(context)
+        context.getSharedPreferences("tabruta", Context.MODE_PRIVATE).edit().putInt("tablet-profile", 1).apply()
+        Picture.SHARP.applyTo(s)
+        TabletProfile.select(s, Link.WIRELESS)
+        s.nativeLearnedPhones = listOf("72:02:62:22:AC:09")
+        TabletProfile.install(context, s)
+        assertTrue(s.showsWifi())
+        assertEquals(Picture.SHARP, Picture.current(s))
+        assertEquals("72:02:62:22:AC:09", s.nativeProvenPhones.single())
     }
 
     private fun View.all(): List<View> = listOf(this) + if (this is ViewGroup)

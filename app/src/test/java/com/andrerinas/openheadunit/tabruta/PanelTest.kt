@@ -59,12 +59,14 @@ class PanelTest {
         assertFalse(phone.speech || phone.media)
     }
 
-    @Test fun requestsLocationOnlyOnOlderVersionsForWifiDirect() {
+    @Test fun requestsPreciseWifiVisibilityButCanPairWithoutItFromAndroid13() {
         for (sdk in 31..36) {
             val p = TabletProfile.wirelessPermissions(sdk)
             assertTrue(p.contains(Manifest.permission.BLUETOOTH_CONNECT))
-            assertEquals(sdk < 33, Manifest.permission.ACCESS_FINE_LOCATION in p)
-            assertEquals(sdk < 33, Manifest.permission.ACCESS_COARSE_LOCATION in p)
+            assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in p)
+            assertEquals(sdk < 33, Manifest.permission.ACCESS_FINE_LOCATION in TabletProfile.requiredRadioPermissions(sdk))
+            assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in p)
+            assertEquals(sdk < 33, Manifest.permission.ACCESS_COARSE_LOCATION in TabletProfile.requiredRadioPermissions(sdk))
             assertEquals(sdk >= 33, Manifest.permission.NEARBY_WIFI_DEVICES in p)
             assertFalse(Manifest.permission.RECORD_AUDIO in p)
         }

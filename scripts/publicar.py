@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -16,11 +17,13 @@ OWNER = "miguelcoxcaballero"
 REPO = f"{OWNER}/TabRuta"
 GIT_URL = f"https://github.com/{REPO}.git"
 API = f"repos/{REPO}"
-TAG = "v1.0.0"
+TAG = "v1.1.0"
+VERSION_CODE = 2
+EXPECTED_APK = ""  # Inserted by empaquetar.py after verifying the signed APK.
 BASE = Path(__file__).resolve().parent
 BUNDLE = "TabRuta.bundle"
-APK = "TabRuta-1.0.0.apk"
-SOURCE = "TabRuta-fuentes-1.0.0.zip"
+APK = "TabRuta-1.1.0.apk"
+SOURCE = "TabRuta-fuentes-1.1.0.zip"
 CHECKSUM = "SHA256SUMS.txt"
 ASSETS = [APK, SOURCE, CHECKSUM]
 PAGES = {"branch": "main", "path": "/docs"}
@@ -53,6 +56,8 @@ def verify_files(root):
     for filename in (APK, SOURCE):
         if hashlib.sha256((root / filename).read_bytes()).hexdigest() != sums.get(filename):
             raise RuntimeError(f"No coincide la huella de {filename}. Descarga de nuevo el paquete.")
+    if EXPECTED_APK and sums[APK] != EXPECTED_APK:
+        raise RuntimeError("La APK no es el archivo firmado para esta versión.")
     with zipfile.ZipFile(root / APK) as package:
         abis = {name.split("/")[1] for name in package.namelist() if name.startswith("lib/") and name.endswith(".so")}
         if abis != {"arm64-v8a"}:
@@ -66,16 +71,87 @@ def verify_files(root):
     return sums
 
 
-def ensure_empty_or_matching(existing, commit):
+def git_remote(path, *args):
+    return run("git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
+               *args, cwd=path)
+
+
+def ensure_empty_or_matching(existing, commit, path):
     if existing.get("full_name") != REPO or existing.get("private") is not False:
         raise RuntimeError("El destino no es el repositorio público previsto.")
     if not existing.get("permissions", {}).get("push"):
         raise RuntimeError("La cuenta conectada carece de permisos de escritura.")
-    refs = run("git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
-               "ls-remote", "--heads", GIT_URL)
-    if refs and f"{commit}\trefs/heads/main" not in refs.splitlines():
-        raise RuntimeError("El repositorio ya tiene otro historial. Se ha conservado sin cambios.")
-    return not refs
+    refs = git_remote(path, "ls-remote", "--heads", GIT_URL)
+    if not refs:
+        return None
+    remote = next((line.split()[0] for line in refs.splitlines() if line.endswith("\trefs/heads/main")), None)
+    if remote == commit:
+        return remote
+    # A previous run can stop after publishing the catalog and before enabling Pages.
+    # Accept only its one-file, single-parent commit. Never replace another history.
+    if remote:
+        git_remote(path, "fetch", "--quiet", GIT_URL, "refs/heads/main")
+        base = run("git", "show", "-s", "--format=%P", "FETCH_HEAD", cwd=path)
+        if base == commit and run("git", "rev-parse", "FETCH_HEAD", cwd=path) == remote and (
+                run("git", "diff", "--name-only", commit, remote, cwd=path) == "updates/A.json"):
+            return remote
+    raise RuntimeError("El repositorio ya tiene otro historial. Se ha conservado sin cambios.")
+
+
+def verify_public_apk(url, expected, size):
+    if url != f"https://github.com/{REPO}/releases/download/{TAG}/{APK}":
+        raise RuntimeError("La dirección del APK apunta a otra versión.")
+    # GitHub's release API can report a digest before anonymous downloads work.
+    # Compare against the exact APK already verified with apksigner and aapt at packaging.
+    with urllib.request.urlopen(url, timeout=120) as result:
+        if result.status != 200:
+            raise RuntimeError("La descarga pública de la APK aún no está disponible.")
+        data = result.read(size + 1)
+    if len(data) != size or hashlib.sha256(data).hexdigest() != expected:
+        raise RuntimeError("La descarga pública no corresponde a la APK firmada. El catálogo no se publicará.")
+
+
+def publish_catalog(path, commit, remote, apk_url, digest, size):
+    tool = "vendor/inhouse-services-updater/catalog.py"
+    lock = json.loads((path / "inhouse-updater.lock.json").read_text(encoding="utf-8"))
+    if hashlib.sha256((path / tool).read_bytes()).hexdigest() != lock["files"][tool]["sha256"]:
+        raise RuntimeError("El publicador Inhouse no coincide con la revisión de TabRuta.")
+    manifest = dict(version=TAG[1:], versionCode=VERSION_CODE, apkUrl=apk_url,
+                    apkSha256=digest, apkSizeBytes=size)
+    name = "updates/A.json"
+    # Isolate the canonical publisher from the checkout. Compare any existing catalog
+    # before staging. Channel B remains unchanged without an explicit user request.
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp)
+        updates = stage / "updates"
+        updates.mkdir()
+        for channel in ("A", "B"):
+            relative = f"updates/{channel}.json"
+            (stage / relative).write_text(run("git", "show", f"{commit}:{relative}", cwd=path) + "\n", encoding="utf-8")
+        before_b = (updates / "B.json").read_bytes()
+        publisher = runpy.run_path(str(path / tool))
+        publisher["write_release"](stage, manifest, "Conexión guiada, vídeo fluido y actualizaciones", "A")
+        if (updates / "B.json").read_bytes() != before_b:
+            raise RuntimeError("El canal B debe conservarse intacto.")
+        catalog = json.loads((stage / name).read_text(encoding="utf-8"))
+        if remote and remote != commit:
+            existing = json.loads(run("git", "show", f"{remote}:{name}", cwd=path))
+            # The first publication fixes the timestamp. Compare all other metadata exactly.
+            if isinstance(existing.get("latest"), dict) and existing["latest"].get("releasedAt"):
+                for entry in [catalog["latest"], *catalog["releases"]]:
+                    if entry["versionCode"] == VERSION_CODE:
+                        entry["releasedAt"] = existing["latest"]["releasedAt"]
+            if existing != catalog:
+                raise RuntimeError("El catálogo publicado ya contiene otra versión. Se ha conservado.")
+            return remote
+        if run("git", "rev-parse", "HEAD", cwd=path) != commit:
+            raise RuntimeError("Cambió la rama local durante la publicación.")
+        shutil.copyfile(stage / name, path / name)
+    run("git", "add", "--", name, cwd=path)
+    run("git", "-c", f"user.name={OWNER}", "-c", f"user.email={OWNER}@users.noreply.github.com",
+        "commit", "--only", "--quiet", "-m", f"Publicar TabRuta {TAG} en el canal A", "--", name, cwd=path)
+    git_remote(path, "push", GIT_URL, "HEAD:refs/heads/main")
+    return run("git", "rev-parse", "HEAD", cwd=path)
 
 
 def publish(path, commit, sums):
@@ -88,10 +164,10 @@ def publish(path, commit, sums):
         api("user/repos", {"name": "TabRuta", "private": False,
             "description": "Receptor de Android Auto para la Galaxy Tab S8 por USB y Wi-Fi Direct."})
         repo = api(API)
-    if ensure_empty_or_matching(repo, commit):
-        run("git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
-            "push", GIT_URL, "HEAD:refs/heads/main", cwd=path)
-    if api(API + "/commits/main")["sha"] != commit:
+    remote = ensure_empty_or_matching(repo, commit, path)
+    if remote is None:
+        git_remote(path, "push", GIT_URL, "HEAD:refs/heads/main")
+    if api(API + "/commits/main")["sha"] != (remote or commit):
         raise RuntimeError("GitHub no ha confirmado el commit previsto.")
     print("https://github.com/" + REPO)
     release = api(f"{API}/releases/tags/{TAG}", missing_ok=True)
@@ -99,8 +175,8 @@ def publish(path, commit, sums):
         if api(f"{API}/git/ref/tags/{TAG}", missing_ok=True):
             raise RuntimeError("Existe una etiqueta sin versión publicada. Se ha conservado intacta.")
         run("gh", "release", "create", TAG, *ASSETS, "--repo", REPO, "--target", commit,
-            "--title", "TabRuta 1.0.0 · Galaxy Tab S8", "--notes",
-            "APK para Android 12+ ARM64. Instálala en la tablet y conecta el móvil por USB-C o Wi-Fi Direct. "
+            "--title", "TabRuta 1.1.0 · Galaxy Tab S8", "--notes",
+            "APK para Android 12+ ARM64. Instálala en la tablet. Conexión guiada, vídeo a 60 fps según el móvil y actualizador Inhouse. "
             "Versión experimental. La proyección con una Tab S8 física está pendiente de comprobación. "
             "Se incluyen fuentes y huellas SHA-256.")
         release = api(f"{API}/releases/tags/{TAG}")
@@ -118,7 +194,13 @@ def publish(path, commit, sums):
                 digest = "sha256:" + hashlib.sha256(existing.read()).hexdigest()
         if digest != f"sha256:{expected}":
             raise RuntimeError(f"La versión existente contiene otro archivo {filename}.")
-    print(assets[APK]["browser_download_url"])
+    url = assets[APK]["browser_download_url"]
+    print(url)
+    verify_public_apk(url, sums[APK], assets[APK]["size"])
+    head = publish_catalog(path, commit, remote, url, sums[APK], assets[APK]["size"])
+    if api(API + "/commits/main")["sha"] != head:
+        raise RuntimeError("GitHub aún no confirma el catálogo de actualizaciones.")
+    print("Inhouse Services Updater · canal A confirmado. Se ha conservado el canal B.")
     pages = api(f"{API}/pages", missing_ok=True)
     if not pages:
         pages = api(f"{API}/pages", {"source": PAGES, "build_type": "legacy"})

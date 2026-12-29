@@ -7,6 +7,18 @@ plugins {
 
 val engine = rootProject.file(".engine/src/app/src")
 val emulator = providers.gradleProperty("emulator").isPresent
+// Central updater only. The installer/provider are frozen. tools/sync.py is the only writer.
+val updaterRoot = rootProject.file("vendor/inhouse-services-updater")
+val verifyUpdater = tasks.register<Exec>("verifyInhouseUpdater") {
+    workingDir(rootProject.projectDir)
+    commandLine("python3", updaterRoot.resolve("verify.py"), rootProject.projectDir)
+}
+val updaterAssets = tasks.register<Sync>("bundleInhouseUpdater") {
+    dependsOn(verifyUpdater)
+    from(updaterRoot.resolve("android")) { into("java/com/inhouse/services/updater") }
+    from(updaterRoot.resolve("web")) { into("assets/updates") }
+    into(layout.buildDirectory.dir("generated/inhouse-updater"))
+}
 // Keep the receiver's regression suites for the specific features exposed on the tablet.
 val projectionTests = tasks.register<Sync>("projectionTests") {
     from(engine.resolve("test/java")) {
@@ -65,12 +77,12 @@ android {
         applicationId = "io.github.miguelcoxcaballero.tabruta"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         ndk { abiFilters += if (emulator) "x86_64" else "arm64-v8a" }
 
         buildConfigField("String", "AVAILABLE_LOCALES", "\"es\"")
-        buildConfigField("String", "GIT_SHA", "\"TabRuta 1 / OHU dd8e61c\"")
+        buildConfigField("String", "GIT_SHA", "\"TabRuta 1.1 / OHU dd8e61c\"")
         buildConfigField("String", "FLAVOR", "\"tabruta\"")
     }
     externalNativeBuild {
@@ -82,6 +94,8 @@ android {
 
     sourceSets {
         getByName("main") {
+            java.srcDir(layout.buildDirectory.dir("generated/inhouse-updater/java"))
+            assets.srcDir(layout.buildDirectory.dir("generated/inhouse-updater/assets"))
             java.srcDirs(engine.resolve("main/java"), engine.resolve("playstore/java"))
             res.srcDir(engine.resolve("main/res"))
             aidl.srcDir(engine.resolve("main/aidl"))
@@ -178,7 +192,7 @@ configurations.configureEach {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_1_8) } }
 
 // SourceSet assets do not infer a dependency on Sync. Prepare legal files before any variant.
-tasks.named("preBuild").configure { dependsOn(notices) }
+tasks.named("preBuild").configure { dependsOn(notices, updaterAssets) }
 
 tasks.matching { it.name.contains("UnitTest") && (it.name.startsWith("compile") || it.name.startsWith("pre")) }
     .configureEach { dependsOn(projectionTests) }

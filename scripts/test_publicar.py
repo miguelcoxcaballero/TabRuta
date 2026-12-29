@@ -1,5 +1,7 @@
 """Prueba aislada con Git real, un repositorio local y respuestas simuladas de GitHub."""
 import hashlib
+import json
+import shutil
 import io
 from pathlib import Path
 import tempfile
@@ -21,9 +23,15 @@ class PublicarTest(unittest.TestCase):
         self.git("git", "init", "--quiet", "--initial-branch=main", "--bare", str(self.remote))
         self.git("git", "init", "--quiet", "--initial-branch=main", cwd=self.src)
         (self.src / "example").write_text("TabRuta", encoding="utf-8")
-        self.git("git", "add", "--", "example", cwd=self.src)
+        project = Path(__file__).resolve().parents[1]
+        files = ["vendor/inhouse-services-updater/catalog.py", "inhouse-updater.lock.json",
+                 "updates/A.json", "updates/B.json"]
+        for file in files:
+            (self.src / file).parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(project / file, self.src / file)
+        self.git("git", "add", "--", "example", *files, cwd=self.src)
         self.git("git", "-c", "user.name=Pruebas", "-c", "user.email=pruebas@example.invalid",
-                 "commit", "--only", "--quiet", "-m", "Inicio de la prueba", "--", "example", cwd=self.src)
+                 "commit", "--only", "--quiet", "-m", "Inicio de la prueba", "--", "example", *files, cwd=self.src)
         self.commit = self.git("git", "rev-parse", "HEAD", cwd=self.src)
         self.sums = {}
         for file in pub.ASSETS:
@@ -36,6 +44,8 @@ class PublicarTest(unittest.TestCase):
         self.pages = None
         self.writes = []
         self.website = "https://example.invalid/TabRuta/"
+        self.downloads = f"https://github.com/{pub.REPO}/releases/download/{pub.TAG}/"
+        self.download = (self.root / pub.APK).read_bytes()
         for target, name, value in [(pub, "GIT_URL", self.remote.as_uri()), (pub, "BASE", self.root),
                                     (pub, "api", self.api), (pub, "run", self.run_command),
                                     (pub.urllib.request, "urlopen", self.web)]:
@@ -47,8 +57,11 @@ class PublicarTest(unittest.TestCase):
         pub.publish(self.src, self.commit, self.sums)
 
     def web(self, url, timeout):
-        self.assertEqual(self.website, url)
-        response = io.BytesIO(self.sums[pub.APK].encode())
+        if url == self.downloads + pub.APK:
+            response = io.BytesIO(self.download)
+        else:
+            self.assertEqual(self.website, url)
+            response = io.BytesIO(self.sums[pub.APK].encode())
         response.status = 200
         return response
 
@@ -64,7 +77,7 @@ class PublicarTest(unittest.TestCase):
         self.writes.append("release")
         self.release = {"assets": [
             {"name": file, "size": (self.root / file).stat().st_size,
-             "digest": "sha256:" + self.sums[file], "browser_download_url": self.website + file}
+             "digest": "sha256:" + self.sums[file], "browser_download_url": self.downloads + file}
             for file in pub.ASSETS
         ]}
 
@@ -79,7 +92,9 @@ class PublicarTest(unittest.TestCase):
             self.writes.append("create")
             self.repo = {"full_name": pub.REPO, "private": False, "permissions": {"push": True}}
             return {}
-        if path in [pub.API + "/commits/main", pub.API + "/commits/" + pub.TAG]:
+        if path == pub.API + "/commits/" + pub.TAG:
+            return {"sha": self.commit}
+        if path == pub.API + "/commits/main":
             return {"sha": self.git("git", "rev-parse", "main", cwd=self.remote)}
         if path == pub.API + "/releases/tags/" + pub.TAG:
             return self.release
@@ -95,7 +110,15 @@ class PublicarTest(unittest.TestCase):
 
     def test_publishes_all_three_assets_and_second_run_is_read_only(self):
         self.publish()
-        self.assertEqual(["create", "push", "release", "pages"], self.writes)
+        self.assertEqual(["create", "push", "release", "push", "pages"], self.writes)
+        a = json.loads(self.git("git", "show", "main:updates/A.json", cwd=self.remote))
+        self.assertEqual(pub.VERSION_CODE, a["latest"]["versionCode"])
+        self.assertEqual(self.sums[pub.APK], a["latest"]["apkSha256"])
+        self.assertEqual(self.downloads + pub.APK, a["latest"]["apkUrl"])
+        self.assertEqual(len(self.download), a["latest"]["apkSizeBytes"])
+        self.assertEqual([a["latest"]], a["releases"])
+        b = json.loads(self.git("git", "show", "main:updates/B.json", cwd=self.remote))
+        self.assertIsNone(b["latest"])
         self.writes.clear()
         self.publish()
         self.assertEqual([], self.writes)
@@ -129,6 +152,26 @@ class PublicarTest(unittest.TestCase):
         assets[0]["digest"] = original
         self.pages["source"] = {"branch": "gh-pages", "path": "/"}
         with self.assertRaisesRegex(RuntimeError, "otro origen"):
+            self.publish()
+        self.assertEqual([], self.writes)
+
+    def test_never_announces_a_bad_public_download_even_if_the_api_reports_the_expected_digest(self):
+        normal = self.download
+        self.download = b"x" * len(normal)
+        with self.assertRaisesRegex(RuntimeError, "descarga pública"):
+            self.publish()
+        self.assertEqual(["create", "push", "release"], self.writes)
+        self.assertEqual(self.commit, self.git("git", "rev-parse", "main", cwd=self.remote))
+        self.download = normal
+        self.writes.clear()
+        self.publish()
+        self.assertEqual(["push", "pages"], self.writes)
+
+    def test_rejects_foreign_url(self):
+        self.publish()
+        self.writes.clear()
+        self.release["assets"][0]["browser_download_url"] = "https://example.invalid/app.apk"
+        with self.assertRaisesRegex(RuntimeError, "otra versión"):
             self.publish()
         self.assertEqual([], self.writes)
 

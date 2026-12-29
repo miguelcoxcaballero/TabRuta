@@ -30,6 +30,7 @@ internal enum class Destination(val label: String, val compactLabel: String, val
 class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Theme_TabRuta)) {
     var onUsb: () -> Unit = {}
     var onWireless: () -> Unit = {}
+    var onAssist: () -> Unit = {}
     var onSettings: () -> Unit = {}
     var onAudio: () -> Unit = {}
     var onHelp: () -> Unit = {}
@@ -43,6 +44,8 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
 
     internal val ui = TabletDesign(context)
     internal var destination = Destination.CONNECT
+        private set
+    internal var showingWireless = false
         private set
     private var state = Status.READY
     private val navigation = mutableMapOf<Destination, (Boolean) -> Unit>()
@@ -219,6 +222,10 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
                 topMargin = dp(if (short) 24 else 36)
             })
             addView(stop, lp(WRAP).apply { topMargin = dp(16) })
+            if (context.resources.configuration.smallestScreenWidthDp in 1..599) {
+                addView(button("Ayudar a mi tablet", R.drawable.ruta_tablet) { onAssist() },
+                    lp(WRAP).apply { topMargin = dp(12) })
+            }
             addView(spacer(28, 1.3f))
             val safety = row().apply {
                 gravity = Gravity.CENTER
@@ -232,15 +239,17 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     }
 
     internal fun showSection(page: Destination, content: LinearLayout) = show(page, ui.scroll(content))
+    internal fun showWireless(content: LinearLayout) = show(Destination.CONNECT, ui.scroll(content), true)
     fun showConnection() = show(Destination.CONNECT, connection)
 
-    private fun show(page: Destination, view: View) {
+    private fun show(page: Destination, view: View, pairing: Boolean = false) {
+        showingWireless = pairing
         destination = page
         panel.removeAllViews()
         panel.addView(view, LayoutParams(FULL, FULL))
         for ((key, render) in navigation) render(key == page)
-        ViewCompat.setAccessibilityPaneTitle(panel, page.label)
-        onDestinationChanged(page != Destination.CONNECT)
+        ViewCompat.setAccessibilityPaneTitle(panel, if (pairing) "Conexión inalámbrica" else page.label)
+        onDestinationChanged(pairing || page != Destination.CONNECT)
     }
 
     fun update(decision: HomePrimaryPolicy.Decision, found: Boolean, s: Settings) {
@@ -259,13 +268,13 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
             live -> "Android Auto por $medium · ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
             busy -> decision.stage?.let { context.getString(it.label) } ?: "Acepta la conexión en el teléfono."
             found -> "Selecciona Por USB y concede acceso en los dos dispositivos."
-            wireless -> "Elige Sin cables para seleccionar un teléfono vinculado por Bluetooth."
+            wireless -> "Pulsa Sin cables para elegir tu móvil o vincular uno nuevo."
             else -> "Elige cómo quieres usar Android Auto en esta tablet."
         }
         art.visibility = if (busy) GONE else VISIBLE
         progress.visibility = if (busy) VISIBLE else GONE
-        divider.visibility = if (busy) GONE else VISIBLE
-        secondary.view.visibility = if (busy) GONE else VISIBLE
+        divider.visibility = if (busy && !wireless) GONE else VISIBLE
+        secondary.view.visibility = if (busy && !wireless) GONE else VISIBLE
         when {
             live -> primary.set(R.drawable.ruta_devices, "Volver a Android Auto", "Continúa en la pantalla de proyección.")
             busy -> primary.set(R.drawable.ruta_pause, "Cancelar", "Detén este intento de conexión.", ui.error, false)
@@ -273,7 +282,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         }
         if (live) secondary.set(R.drawable.ruta_power_settings_new, "Desconectar",
             "Finaliza la proyección y el audio.", ui.error, false)
-        else secondary.set(R.drawable.ruta_bluetooth, "Sin cables", "Conecta por Bluetooth y Wi-Fi Direct.")
+        else secondary.set(R.drawable.ruta_bluetooth, "Sin cables", "Busca tu móvil y conéctalo por Bluetooth y Wi-Fi.")
         stop.visibility = if (wireless && !live && !busy) VISIBLE else GONE
     }
 }

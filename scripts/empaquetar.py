@@ -45,7 +45,9 @@ def build(path, apk):
     (path / CHECKSUM).write_text("".join(
         f"{hashlib.sha256((path / name).read_bytes()).hexdigest()}  {name}\n" for name in files
     ), encoding="utf-8", newline="\n")
-    shutil.copyfile(ROOT / "scripts/publicar.py", path / "publicar.py")
+    publish = (ROOT / "scripts/publicar.py").read_text(encoding="utf-8")
+    (path / "publicar.py").write_text(publish.replace('EXPECTED_APK = ""', f'EXPECTED_APK = "{digest}"'),
+                                     encoding="utf-8", newline="\n")
     shutil.copyfile(ROOT / "scripts/LEEME.txt", path / "LEEME.txt")
     verify_files(path)
     print(run(sys.executable, str(path / "publicar.py"), "--comprobar"))

@@ -119,7 +119,13 @@ internal class TabletOptions(
             Picture.entries[index].applyTo(s)
             setControlSize(larger)
         }
-        body.addView(ui.note("El teléfono decide la calidad final. Si hay cortes o la pantalla se queda en negro, prueba 1080p o 720p."))
+        body.addView(ui.note("Si se calienta el móvil, prueba 720p a 60 fps. El ritmo final depende de Android Auto y de la conexión."))
+        body.toggle("Mostrar FPS", s.showPerformanceOverlay) { enabled ->
+            if (enabled) s.overlayFields = setOf(com.andrerinas.openheadunit.view.PerformanceOverlayField.FPS)
+            s.showPerformanceOverlay = enabled
+        }
+        body.addView(ui.note("Entrada es el vídeo que llega a la tablet. Salida es el que dibuja el decodificador. En una imagen fija pueden bajar los dos."))
+
         body.breakLine()
         body.addView(ui.section("Visualización"))
         body.toggle("Llenar la pantalla", s.videoFitMode == Settings.VideoFitMode.FILL) { fill ->
@@ -143,7 +149,7 @@ internal class TabletOptions(
 
     private fun setControlSize(enlarged: Boolean) {
         s.dpiPixelDensity = if (!enlarged) 0 else when (Picture.current(s)) {
-            Picture.SAFE -> 210
+            Picture.COOL, Picture.SAFE -> 210
             Picture.BALANCED -> 265
             else -> 310
         }
@@ -219,10 +225,11 @@ internal class TabletOptions(
         row(R.drawable.ruta_usb, "Conectar por USB-C", "Cables de datos y permisos USB.") {
             info("Conectar por USB-C", "Usa un cable que transfiera datos. La tablet debe controlar la conexión USB. Si el teléfono carga la tablet, conecta un adaptador OTG en la Tab S8 y otro cable de datos hacia el teléfono.\n\nEn Conexión, pulsa Por USB. Desbloquea el teléfono, elige Android Auto y concede acceso en los dos dispositivos.")
         }
-        row(R.drawable.ruta_settings_bluetooth, "Vincular por Bluetooth", "Prepara la conexión inalámbrica con Wi-Fi Direct.") {
-            present(MaterialAlertDialogBuilder(ctx).setTitle("Bluetooth y Wi-Fi Direct")
-                .setMessage("Activa Bluetooth y Wi-Fi en los dos dispositivos. Vincula el teléfono y la Tab S8, vuelve a Conexión y pulsa Sin cables. Acepta Android Auto en el teléfono. La conexión Wi-Fi Direct se configura automáticamente.")
-                .setPositiveButton("Abrir Bluetooth") { _, _ -> bluetooth() }.setNegativeButton("Volver", null))
+        row(R.drawable.ruta_settings_bluetooth, "Vincular por Bluetooth",
+            "Busca el móvil desde TabRuta. Deja abierto Bluetooth en el móvil.", bluetooth)
+        row(R.drawable.ruta_tablet, "Ayudar a mi tablet",
+            "En el móvil, identifica la red si la tablet no puede leer su dirección.") {
+            host.startActivity(Intent(ctx, PhoneAssistActivity::class.java))
         }
         row(R.drawable.ruta_network_wifi, "Conectar por IP del móvil", "Usa el servidor de Android Auto en una red privada.") {
             present(MaterialAlertDialogBuilder(ctx).setTitle("Servidor del móvil")
@@ -237,6 +244,9 @@ internal class TabletOptions(
         }
         body.breakLine()
         body.addView(ui.section("Esta tablet"))
+        row(R.drawable.ruta_info, "Actualizaciones", "TabRuta ${BuildConfig.VERSION_NAME} · Buscar actualizaciones y elegir canal.") {
+            TabletUpdates.settings(ctx)
+        }
         row(R.drawable.ruta_troubleshoot, "Diagnóstico y permisos", "Comprueba la pantalla, la conexión y el audio.", ::diagnostics)
         if (!ui.drawer) row(R.drawable.ruta_info, "Acerca de TabRuta", "Versión, licencia y código fuente.", ::about)
         home.showSection(Destination.HELP, body)
@@ -249,7 +259,7 @@ internal class TabletOptions(
     private fun diagnostics() {
         val pm = ctx.packageManager
         val mic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val near = TabletProfile.wirelessPermissions(Build.VERSION.SDK_INT).all {
+        val near = TabletProfile.requiredRadioPermissions(Build.VERSION.SDK_INT).all {
             ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED
         }
         val screen = host.requireActivity().windowManager.currentWindowMetrics.bounds
@@ -261,9 +271,12 @@ internal class TabletOptions(
             "USB host disponible · " + yes(pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)),
             "Wi-Fi Direct disponible · " + yes(pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)),
             "Permisos inalámbricos · " + yes(near),
+            "Ubicación activada · " + yes(OwnWifiAddress.enabled(ctx)),
+            "Permiso de ubicación precisa · " + yes(OwnWifiAddress.precise(ctx)),
             "Altavoz integrado · " + yes(audio.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }),
             "Permiso de micrófono · " + yes(mic),
-            "Proyección conectada · " + yes(app.commManager.isConnected)
+            "Proyección conectada · " + yes(app.commManager.isConnected),
+            ProjectionMeter.diagnostics()
         ).joinToString("\n")
         present(MaterialAlertDialogBuilder(ctx).setTitle("Diagnóstico local").setMessage(copy)
             .setPositiveButton("Permisos") { _, _ ->

@@ -3,10 +3,13 @@ package com.andrerinas.openheadunit.tabruta
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.net.Inet4Address
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -23,9 +26,13 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+import com.andrerinas.openheadunit.connection.ConnectionPriorityPolicy
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.aap.AapService
-import com.andrerinas.openheadunit.connection.wifi.WifiLauncherMode
 import com.andrerinas.openheadunit.main.HomePrimaryPolicy
 import com.andrerinas.openheadunit.utils.Settings
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -34,7 +41,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 class TabletController(
     private val host: Fragment,
     private val usb: () -> Unit,
-    private val wifi: () -> Unit,
     private val networkList: () -> Unit,
     private val cancel: () -> Unit,
     private val project: () -> Unit,
@@ -49,6 +55,25 @@ class TabletController(
     private var options: TabletOptions? = null
     private var pending: Link? = null
     private var usbSeen = false
+    private var panel: WirelessPanel? = null
+    private var phones: BluetoothPhones? = null
+    private var updates: TabletUpdates? = null
+    private var wasPairing = false
+    private var selectedForRetry: PhoneItem? = null
+    private var retryAssist = false
+    private var openingRadio = false
+    private var reopeningHotspot = false
+    private val radioSettings = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (!attached || !openingRadio) return@registerForActivityResult
+        openingRadio = false
+        if (reopeningHotspot) {
+            reopeningHotspot = false
+            phoneHotspot()
+        } else prepareWireless()
+    }
+    private val discoverable = host.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        phones?.invitationResult(it.resultCode > 0)
+    }
     private val returnHome = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             screen?.showConnection()
@@ -75,11 +100,17 @@ class TabletController(
         val registry = host.savedStateRegistry
         val saved = registry.consumeRestoredStateForKey("tabruta.link")
         pending = saved?.getString("pending")?.let(Link::valueOf)
+        openingRadio = saved?.getBoolean("radioSettings") == true
+        reopeningHotspot = saved?.getBoolean("hotspot") == true
+        val restorePicker = saved?.getBoolean("picker") == true
         val restore = saved?.getString("destination")?.let(Destination::valueOf)
         registry.unregisterSavedStateProvider("tabruta.link")
         registry.registerSavedStateProvider("tabruta.link") {
             Bundle().apply {
                 putString("pending", pending?.name)
+                putBoolean("radioSettings", openingRadio)
+                putBoolean("hotspot", reopeningHotspot)
+                putBoolean("picker", screen?.showingWireless == true)
                 putString("destination", screen?.destination?.name)
             }
         }
@@ -90,14 +121,31 @@ class TabletController(
             refresh,
             { grantMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
             { choose(Link.SERVER) },
-            { openSettings(AndroidSettings.ACTION_BLUETOOTH_SETTINGS) },
+            { wireless() },
             { disableWireless() },
         )
+        val owner = host.viewLifecycleOwner
+        updates = TabletUpdates(host.requireActivity()).also { owner.lifecycle.addObserver(it) }
+        owner.lifecycleScope.launch {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WirelessSession.state.collect { p ->
+                    val home = screen ?: return@collect
+                    if (p.step != LinkStep.IDLE) {
+                        phones?.close()
+                        phones = null
+                        wirelessPanel().progress(p)
+                    } else if (home.showingWireless && phones == null && !openingRadio) {
+                        home.showConnection()
+                    }
+                }
+            }
+        }
         // The activity installs its exit callback after inflating the navigation
         // host. Give the visible panel priority only while this view is resumed.
         host.viewLifecycleOwner.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) {
                 host.requireActivity().onBackPressedDispatcher.addCallback(returnHome)
+                phones?.resume()
             }
 
             override fun onPause(owner: LifecycleOwner) {
@@ -107,11 +155,20 @@ class TabletController(
         return panel.also { home ->
             screen = home
             home.onDestinationChanged = { inSettings ->
+                if (wasPairing && !home.showingWireless) {
+                    phones?.close()
+                    phones = null
+                    this@TabletController.panel = null
+                    if (WirelessSession.state.value.step != LinkStep.IDLE) WirelessSession.stop(ctx)
+                }
+                wasPairing = home.showingWireless
+                updates?.idle(!wasPairing && !App.provide(ctx).commManager.isBusy)
                 returnHome.isEnabled = inSettings
                 options?.silence()
             }
             home.onUsb = { choose(Link.USB) }
             home.onWireless = ::wireless
+            home.onAssist = { host.startActivity(Intent(ctx, PhoneAssistActivity::class.java)) }
             home.onSettings = { options?.screen() }
             home.onAudio = { options?.audio() }
             home.onHelp = { options?.help() }
@@ -121,20 +178,35 @@ class TabletController(
                     confirm("¿Cerrar TabRuta?", "Se interrumpirán la proyección y el audio.", "Cerrar", exit)
                 } else exit()
             }
-            home.onCancel = cancel
+            home.onCancel = {
+                WirelessSession.close()
+                cancel()
+            }
             home.onProject = project
             home.onDisconnect = { service(AapService.ACTION_DISCONNECT) }
             home.onStopRadio = ::disableWireless
             if (restore != null) home.navigate(restore)
+            if (restorePicker && !openingRadio && WirelessSession.state.value.step == LinkStep.IDLE && pending == null) {
+                home.post { if (screen === home && !App.provide(ctx).commManager.isConnected) prepareWireless() }
+            }
         }
     }
 
     fun render(decision: HomePrimaryPolicy.Decision, found: Boolean) {
         usbSeen = found
+        if (App.provide(ctx).commManager.isConnected) {
+            WirelessSession.success()
+            if (screen?.showingWireless == true) screen?.showConnection()
+        }
+        updates?.idle(screen?.showingWireless != true && !App.provide(ctx).commManager.isBusy)
         screen?.update(decision, found, settings)
     }
 
-    fun wireless() = choose(Link.WIRELESS)
+    fun wireless() {
+        selectedForRetry = null
+        retryAssist = false
+        choose(Link.WIRELESS)
+    }
 
     private fun choose(link: Link) {
         if (!attached || pending != null) return
@@ -146,7 +218,8 @@ class TabletController(
             confirm(
                 "Configura la tablet con el vehículo parado",
                 "Fíjala sin tapar la vista y respeta las normas de circulación. TabRuta es un receptor independiente, sin certificación de Google.\n\n" +
-                    "El micrófono sirve para hablar con el asistente y las notificaciones permiten gestionar la sesión. Puedes rechazarlos y seguir usando la pantalla.",
+                    (if (link == Link.WIRELESS) "Dispositivos cercanos permite vincular el móvil. Android puede pedir ubicación precisa para reconocer la red Wi-Fi. TabRuta no consulta tu posición GPS.\n\n" else "") +
+                    "El micrófono y las notificaciones son opcionales.",
                 "Aceptar y continuar"
             ) {
                 TabletProfile.accept(ctx, settings)
@@ -156,7 +229,12 @@ class TabletController(
     }
 
     private fun request(link: Link) {
-        val missing = TabletProfile.permissions(ctx, settings, link).filterNot(::granted)
+        val missing = TabletProfile.permissions(ctx, settings, link).filterNot(::granted).toMutableList()
+        if (Manifest.permission.ACCESS_FINE_LOCATION in missing &&
+            Manifest.permission.ACCESS_COARSE_LOCATION !in missing) {
+            // Asking to upgrade approximate access also requires both entries on Android 12+.
+            missing.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
         if (missing.isEmpty()) connect(link)
         else {
             pending = link
@@ -187,58 +265,149 @@ class TabletController(
         }
     }
 
-    @SuppressLint("MissingPermission") // Each permission is checked again after the Android dialog.
+    @SuppressLint("MissingPermission")
     private fun prepareWireless() {
-        val missing = TabletProfile.wirelessPermissions(Build.VERSION.SDK_INT).filterNot(::granted)
+        if (!attached || openingRadio || App.provide(ctx).commManager.isConnected) return
+        if (App.provide(ctx).commManager.isBusy) {
+            Toast.makeText(ctx, "Ya hay una conexión en curso. Espera a que termine.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val missing = TabletProfile.requiredRadioPermissions(Build.VERSION.SDK_INT).filterNot(::granted)
         if (missing.isNotEmpty()) {
             val more = if (Build.VERSION.SDK_INT < 33) " y Ubicación precisa" else ""
-            appPermissionHelp("Permite Dispositivos cercanos$more para enlazar el móvil por Bluetooth y Wi-Fi Direct. También puedes usar un cable de datos.")
+            confirm("Revisa los permisos", "Permite Dispositivos cercanos$more para buscar tu móvil. También puedes usar un cable de datos.",
+                "Abrir ajustes") {
+                configureRadio(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+            }
             return
         }
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
-        if (adapter == null || !ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)) {
-            confirm("Enlace inalámbrico no disponible", "Este dispositivo no ofrece Bluetooth y Wi-Fi Direct. Prueba la conexión por USB.", "Usar USB") { choose(Link.USB) }
+        if (adapter == null) {
+            confirm("Bluetooth no disponible", "Puedes usar el punto de acceso del móvil o un cable USB-C.",
+                "Usar el móvil", ::phoneHotspot)
+            return
+        }
+        if (!runCatching { adapter.isEnabled }.getOrDefault(false)) {
+            confirm("Activa Bluetooth", "Es necesario para vincular y reconocer tu móvil.", "Activar") {
+                configureRadio(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            }
             return
         }
         if (ctx.applicationContext.getSystemService(WifiManager::class.java)?.isWifiEnabled != true) {
-            confirm("Activa la Wi-Fi", "Activa la Wi-Fi de la tablet y del móvil. Vuelve y pulsa Sin cables. La conexión directa no necesita un router.", "Abrir Wi-Fi") {
-                openSettings(AndroidSettings.ACTION_WIFI_SETTINGS)
+            confirm("Activa el Wi-Fi", "La tablet crea una red local para la proyección. No hace falta un router.", "Abrir Wi-Fi") {
+                configureRadio(Intent(AndroidSettings.Panel.ACTION_WIFI))
             }
             return
         }
-        if (Build.VERSION.SDK_INT < 33 && ctx.getSystemService(LocationManager::class.java)?.isLocationEnabled != true) {
-            confirm("Activa la ubicación", "Android 12 la necesita para descubrir dispositivos Wi-Fi Direct. Vuelve y pulsa Sin cables.", "Abrir ubicación") {
-                openSettings(AndroidSettings.ACTION_LOCATION_SOURCE_SETTINGS)
+        if (!OwnWifiAddress.enabled(ctx)) {
+            confirm("Activa la ubicación", "Android puede ocultar la dirección de la red Wi-Fi si este ajuste está apagado. Actívalo y vuelve aquí. TabRuta no lee tu posición GPS.", "Abrir ubicación") {
+                configureRadio(Intent(AndroidSettings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
             return
         }
-        try {
-            if (!adapter.isEnabled) {
-                pairingHelp()
-                return
+        val retry = selectedForRetry
+        selectedForRetry = null
+        if (retry != null && runCatching { adapter.bondedDevices.any { it.address == retry.address } }.getOrDefault(false)) {
+            WirelessSession.start(ctx, retry, retryAssist)
+            return
+        }
+        if (WirelessSession.state.value.step != LinkStep.IDLE) WirelessSession.stop(ctx)
+        phones?.close()
+        val ui = wirelessPanel()
+        phones = BluetoothPhones(ctx, adapter, settings.nativeProvenPhones.toSet(),
+            WirelessSession.preferred(ctx), ui::phones) { device ->
+            phones = null
+            if (App.provide(ctx).commManager.isBusy) screen?.showConnection()
+            else WirelessSession.start(ctx, device)
+        }.also { it.open() }
+    }
+
+    private fun wirelessPanel(): WirelessPanel {
+        panel?.let { return it }
+        val home = requireNotNull(screen)
+        return WirelessPanel(
+            home, { phones?.pick(it) }, { phones?.search() },
+            {
+                phones?.invite()
+                try {
+                    discoverable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                        .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120))
+                } catch (_: RuntimeException) {
+                    phones?.invitationResult(false)
+                    openSettings(AndroidSettings.ACTION_BLUETOOTH_SETTINGS)
+                }
+            },
+            { phones?.toggleUnclassified() },
+            { disableWireless(); wireless() }, { retry(false) }, { retry(true) },
+            ::phoneHotspot, { home.showConnection(); choose(Link.USB) }, { home.showConnection() }
+        ).also { panel = it; it.open() }
+    }
+
+    private fun retry(assisted: Boolean) {
+        val phone = WirelessSession.state.value.phone ?: return wireless()
+        selectedForRetry = phone
+        retryAssist = assisted
+        if (Build.VERSION.SDK_INT >= 33 && !OwnWifiAddress.precise(ctx) && !assisted) {
+            confirm("Permite ubicación precisa", "One UI puede ocultar la red de la tablet sin este permiso. En Permisos → Ubicación, selecciona Mientras se usa la aplicación y activa Usar ubicación precisa.", "Abrir ajustes") {
+                configureRadio(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
             }
-            TabletProfile.select(settings, Link.WIRELESS)
-            // Advertise the receiver before the first pairing, not only after bonding.
-            service(AapService.ACTION_START_WIRELESS)
-            refresh()
-            if (adapter.bondedDevices.isEmpty()) pairingHelp() else wifi()
-        } catch (_: SecurityException) {
-            appPermissionHelp("Android no ha permitido leer los dispositivos vinculados. Revisa Dispositivos cercanos.")
+        } else prepareWireless()
+    }
+
+    private fun configureRadio(intent: Intent) {
+        openingRadio = true
+        try { radioSettings.launch(intent) }
+        catch (_: RuntimeException) {
+            openingRadio = false
+            reopeningHotspot = false
+            Toast.makeText(ctx, "Revisa este ajuste en Android y vuelve a Sin cables.", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun pairingHelp() = confirm(
-        "Vincula el móvil por Bluetooth",
-        "En la tablet, abre Bluetooth y elige tu móvil. Confirma el mismo código en ambos dispositivos. Regresa a TabRuta y pulsa Sin cables de nuevo. Acepta Android Auto en el móvil.",
-        "Abrir Bluetooth"
-    ) { openSettings(AndroidSettings.ACTION_BLUETOOTH_SETTINGS) }
+    private fun phoneHotspot() {
+        if (!attached) return
+        phones?.close()
+        phones = null
+        screen?.showConnection()
+        disableWireless()
+        popup?.dismiss()
+        popup = MaterialAlertDialogBuilder(screen?.context ?: ctx)
+            .setTitle("Punto de acceso del móvil")
+            .setMessage("1. Activa el punto de acceso del móvil y conecta el Wi-Fi de la tablet a esa red.\n\n2. En los ajustes de Android Auto del móvil, toca diez veces Versión y, en ⋮, inicia el servidor de la unidad principal.\n\n3. Pulsa Conectar solo si estás en la red de tu propio móvil. La dirección se obtiene automáticamente. Detén el servidor al terminar.")
+            .setNeutralButton("Abrir Wi-Fi") { _, _ ->
+                reopeningHotspot = true
+                configureRadio(Intent(AndroidSettings.Panel.ACTION_WIFI))
+            }
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Conectar") { _, _ -> connectGateway() }.show()
+    }
+
+    private fun connectGateway() {
+        if (!attached || App.provide(ctx).commManager.isBusy) return
+        val manager = ctx.getSystemService(ConnectivityManager::class.java)
+        val active = manager?.activeNetwork
+        val gateway = if (active != null && manager.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
+            manager.getLinkProperties(active)?.routes?.filter { it.isDefaultRoute }
+                ?.mapNotNull { it.gateway as? Inet4Address }?.filter { it.isSiteLocalAddress }
+                ?.distinct()?.singleOrNull()?.hostAddress else null
+        if (gateway == null) {
+            confirm("Elige la red del móvil", "Conecta la tablet al punto de acceso de tu móvil y vuelve aquí.", "Abrir Wi-Fi") {
+                reopeningHotspot = true
+                configureRadio(Intent(AndroidSettings.Panel.ACTION_WIFI))
+            }
+            return
+        }
+        val app = App.provide(ctx)
+        TabletProfile.select(settings, Link.SERVER)
+        service(AapService.ACTION_CONNECT_SOCKET)
+        host.viewLifecycleOwner.lifecycleScope.launch {
+            app.commManager.connect(gateway, 5277, ConnectionPriorityPolicy.Tier.USER)
+        }
+    }
 
     private fun disableWireless() {
-        if (settings.showsWifi() || settings.wifiConnectionMode != WifiLauncherMode.NATIVE) {
-            TabletProfile.select(settings, Link.USB)
-            service(AapService.ACTION_STOP_WIRELESS)
-            refresh()
-        }
+        WirelessSession.stop(ctx)
+        refresh()
     }
 
     private fun granted(permission: String) =
@@ -267,8 +436,13 @@ class TabletController(
             .show()
     }
 
-    fun pause() { options?.silence() }
+    fun pause() { options?.silence(); phones?.pause() }
     fun destroy() {
+        phones?.close()
+        phones = null
+        panel = null
+        updates = null
+        wasPairing = false
         returnHome.isEnabled = false
         returnHome.remove()
         options?.destroy()

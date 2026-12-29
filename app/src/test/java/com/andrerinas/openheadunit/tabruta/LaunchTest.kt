@@ -2,6 +2,9 @@ package com.andrerinas.openheadunit.tabruta
 
 import android.Manifest
 import android.app.Dialog
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothDevice
+import org.robolectric.shadows.ShadowBluetoothDevice
 import android.content.pm.PackageManager
 import android.os.Looper
 import android.view.View
@@ -112,9 +115,11 @@ class LaunchTest {
         home.press("Pantalla")
         assertEquals(Destination.DISPLAY, home.destination)
         val choices = home.all().filterIsInstance<RadioButton>()
-        assertEquals(4, choices.size)
+        assertEquals(5, choices.size)
         assertTrue(choices.first().isChecked)
         home.preview("pantalla")
+        home.press("Mostrar FPS")
+        assertTrue(settings.showPerformanceOverlay)
         home.press("Controles más grandes")
         choices.last().performClick()
         home.press("Llenar la pantalla")
@@ -140,5 +145,61 @@ class LaunchTest {
         settle()
         assertEquals(Destination.CONNECT, home.destination)
         assertTrue(home.label("Por USB").isShown)
+    }
+
+    @Test fun inhouseSettingsStartOnlyThePrivateApplicationActivity() = withLauncher { owner, home, _ ->
+        home.press("Ayuda")
+        home.press("Actualizaciones")
+        val intent = shadowOf(owner).nextStartedActivity
+        assertEquals("com.inhouse.services.updater.UpdateActivity", intent.component?.className)
+        assertTrue(intent.getBooleanExtra("settings", false))
+        val provider = requireNotNull(owner.packageManager.resolveContentProvider(owner.packageName + ".update-provider", 0))
+        assertEquals("com.inhouse.services.updater.UpdateFileProvider", provider.name)
+        assertFalse(provider.exported)
+        assertTrue(provider.grantUriPermissions)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun listARealBondAndFilterAudioBeforeStartingWireless() = withLauncher { owner, home, settings ->
+        TabletProfile.accept(owner, settings)
+        val permissions = TabletProfile.permissions(owner, settings, Link.WIRELESS)
+        shadowOf(owner.application).grantPermissions(*permissions.toTypedArray())
+        localRadio(owner)
+        val radio = requireNotNull(owner.getSystemService(BluetoothManager::class.java).adapter)
+        val handset = ShadowBluetoothDevice.newInstance("7A:03:22:11:AC:04")
+        val headset = ShadowBluetoothDevice.newInstance("72:02:62:22:AC:09")
+        shadowOf(handset).apply {
+            setName("Galaxy S24 Ultra")
+            setBondState(BluetoothDevice.BOND_BONDED)
+            setType(BluetoothDevice.DEVICE_TYPE_DUAL)
+        }
+        shadowOf(headset).apply {
+            setName("Galaxy Buds3 Pro")
+            setBondState(BluetoothDevice.BOND_BONDED)
+            setType(BluetoothDevice.DEVICE_TYPE_CLASSIC)
+        }
+        shadowOf(radio).setBondedDevices(setOf(handset, headset))
+        home.press("Sin cables")
+        assertTrue(home.showingWireless)
+        assertTrue(home.label("Galaxy S24 Ultra").isShown)
+        assertFalse(home.all().filterIsInstance<TextView>().any { it.text.contains("Buds") })
+        assertFalse(settings.showsWifi())
+        home.preview("moviles")
+        home.press("Galaxy S24 Ultra")
+        assertEquals(handset.address, WirelessSession.state.value.phone?.address)
+        assertEquals(listOf(handset.address), settings.nativePhonesList)
+        assertTrue(settings.nativeOnlyListedPhones)
+        assertTrue(settings.showsWifi())
+        home.press("Cancelar")
+        assertFalse(home.showingWireless)
+        assertFalse(settings.showsWifi())
+        assertEquals(LinkStep.IDLE, WirelessSession.state.value.step)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun localRadio(owner: MainActivity) {
+        shadowOf(requireNotNull(owner.getSystemService(BluetoothManager::class.java).adapter)).setEnabled(true)
+        shadowOf(owner.getSystemService(android.location.LocationManager::class.java)).setLocationEnabled(true)
+        owner.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java).setWifiEnabled(true)
     }
 }

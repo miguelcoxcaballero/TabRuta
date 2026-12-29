@@ -1,0 +1,184 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/WifiLauncherNative.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/WifiLauncherNative.kt
+@@ -45,4 +45,5 @@
+     }
+ 
++    private val tabletNetwork by lazy { com.andrerinas.openheadunit.tabruta.TabletNetworkGate(this) }
+     val strategy: NativeStrategy
+ 
+@@ -240,4 +241,5 @@
+         // bring it back up as the service dies — leaving the access point running with nothing
+         // left to serve it. At every sequence: a LAST-only stop must close a local hotspot too.
++        tabletNetwork.invalidate()
+         stopCredentials(seq)
+ 
+@@ -360,5 +362,5 @@
+             onNativeCredentials(ssid, psk, ip, bssid, identity)
+         }
+-        softApCredentialsProvider?.setInvalidatedListener { handshakeManager?.invalidateCredentials() }
++        softApCredentialsProvider?.setInvalidatedListener { tabletNetwork.invalidate(); handshakeManager?.invalidateCredentials() }
+     }
+ 
+@@ -390,5 +392,5 @@
+             handshakeManager?.unansweredPokeCount() ?: 0
+         }
+-        wifiDirectManager.setNativeGroupInvalidatedListener { handshakeManager?.invalidateCredentials() }
++        wifiDirectManager.setNativeGroupInvalidatedListener { tabletNetwork.invalidate(); handshakeManager?.invalidateCredentials() }
+     }
+ 
+@@ -424,4 +426,5 @@
+      */
+     fun onSessionEstablished() {
++        service.serviceScope.launch { com.andrerinas.openheadunit.tabruta.WirelessSession.success() }
+         handshakeManager?.onSessionEstablished()
+         if (strategy != NativeStrategy.HOTSPOT && App.provide(service).commManager.isWirelessSession) {
+@@ -493,6 +496,4 @@
+         identity: GroupIdentityStability,
+     ) {
+-        val commManager = App.provide(service).commManager
+-
+         if (settings.wifiConnectionMode != WifiLauncherMode.NATIVE) {
+             AppLog.d("AapService: WiFi credentials received, but not in Native AA mode. Skipping HandshakeManager update.")
+@@ -500,6 +501,16 @@
+         }
+ 
+-        AppLog.i("AapService: Received WiFi credentials from manager (SSID=$ssid, IP=$ip). Updating and Triggering Poke.")
++        tabletNetwork.offer(ssid, bssid) { address ->
++            publishVerifiedNetwork(ssid, psk, ip, address, identity)
++        }
++    }
++
++    private fun publishVerifiedNetwork(
++        ssid: String, psk: String, ip: String, bssid: String, identity: GroupIdentityStability,
++    ) {
++        val commManager = App.provide(service).commManager
++        if (settings.wifiConnectionMode != WifiLauncherMode.NATIVE || psk.isBlank()) return
+         handshakeManager?.updateWifiCredentials(ssid, psk, ip, bssid, identity)
++        if (com.andrerinas.openheadunit.tabruta.WirelessSession.ready(this)) return
+ 
+         if (commManager.isConnected ||
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/direct/WifiDirectManager.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/direct/WifiDirectManager.kt
+@@ -1247,5 +1247,6 @@
+             val overrideBssid = SoftApBssidPolicy.choose(rawOverride, null, null)
+ 
+-            logBssidSourceDump(group, iface, ssid, rawOverride, appSettings.staticBSSID)
++            // The release uses the current group's own address. Do not query shell commands,
++            // private settings or unrelated interfaces to fill in an address Android redacted.
+ 
+             // Two sources ahead of the framework's own MAC, because both survive on a device where
+@@ -1314,60 +1315,9 @@
+                 }
+                 // Fallback 2: Use captured localDeviceAddress
+-                else if (SoftApBssidPolicy.isUsable(localDeviceAddress)) {
+-                    AppLog.i("WifiDirectManager: Fallback 2 - Using localDeviceAddress: $localDeviceAddress")
+-                    bssid = localDeviceAddress!!
+-                    bssidSource = "requestDeviceInfo"
+-                }
+-                // Fallback 3: Use group.owner.deviceAddress
+-                else {
+-                    val ownerAddr = group.owner?.deviceAddress
+-                    AppLog.i("WifiDirectManager: Fallback 3 - group.owner.deviceAddress: $ownerAddr")
+-                    if (SoftApBssidPolicy.isUsable(ownerAddr)) {
+-                        AppLog.i("WifiDirectManager: Fallback 3 - Selected group.owner.deviceAddress: $ownerAddr")
+-                        bssid = ownerAddr!!
+-                        bssidSource = "group.owner.deviceAddress"
+-                    } else {
+-                        AppLog.i("WifiDirectManager: Fallback 4 - Attempting shell/sysfs for $iface...")
+-                        val shellMac = getMacFromShell(iface)
+-                        if (SoftApBssidPolicy.isUsable(shellMac)) {
+-                            AppLog.i("WifiDirectManager: Fallback 4 - Selected shell/sysfs MAC: $shellMac")
+-                            bssid = shellMac!!
+-                            bssidSource = "sysfs / ip link"
+-                        } else {
+-                            // Fallback 5: Try Settings.Secure (Samsung/Pixel trick)
+-                            var resolved = false
+-                            try {
+-                                val secureMac = Settings.Secure.getString(context.contentResolver, "wifi_p2p_device_address")
+-                                if (SoftApBssidPolicy.isUsable(secureMac)) {
+-                                    AppLog.i("WifiDirectManager: Fallback 5 - Selected MAC from Settings.Secure: $secureMac")
+-                                    bssid = secureMac
+-                                    bssidSource = "Settings.Secure"
+-                                    resolved = true
+-                                }
+-                            } catch (e: Exception) {
+-                                AppLog.w("WifiDirectManager: Fallback 5 failed: ${e.message}")
+-                            }
+-
+-                            // Fallback 6: Reflect over WifiP2pGroup/WifiP2pDevice hidden fields for
+-                            // any unmasked MAC the public getters didn't expose (some OEM privacy
+-                            // hardening masks NetworkInterface/deviceAddress but leaves other
+-                            // internal fields populated).
+-                            if (!resolved) {
+-                                val reflectedMac = getMacFromReflection(group)
+-                                if (SoftApBssidPolicy.isUsable(reflectedMac)) {
+-                                    AppLog.i("WifiDirectManager: Fallback 6 - Selected MAC via reflection: $reflectedMac")
+-                                    bssid = reflectedMac!!
+-                                    bssidSource = "field reflection"
+-                                } else {
+-                                    AppLog.w("WifiDirectManager: every source has been tried and none named an address, including the IPv6 link-local derivation, which needs no permission. The per-source dump above says what each one answered.")
+-                                }
+-                            }
+-                        }
+-                    }
+-                }
+-            }
+-
+-            // The hand-typed addresses answer here and nowhere earlier, after every rung above.
+-            val choice = P2pBssidSourcePolicy.resolve(bssid, overrideBssid, appSettings.staticBSSID)
++                // A P2P device MAC and the BSSID of its group can be different. The foreground
++                // network gate waits for a verified group or switches to the local hotspot.
++            }
++
++            val choice = P2pBssidSourcePolicy.resolve(bssid, overrideBssid, null)
+             if (choice.source != P2pBssidSourcePolicy.Source.DETECTED && choice.bssid.isNotEmpty()) {
+                 bssid = choice.bssid
+@@ -1567,5 +1517,5 @@
+             }
+ 
+-            if (ssid.isNotEmpty()) {
++            if (ssid.isNotEmpty() && (!isNativeAaMode() || isOwner)) {
+                 // Wait for the IP address to be assigned to the interface
+                 val deliveryEpoch = credentialsEpoch
+@@ -3192,14 +3142,10 @@
+ 
+ 
+-    /**
+-     * The group owner's BSSID as the framework knows it. `getGroupOwnerBssid()` is not in the
+-     * public SDK but some vendor trees carry it, and where it exists it is a direct answer rather
+-     * than a derivation, so it is asked first.
+-     */
+-    private fun getGroupOwnerBssid(group: WifiP2pGroup): String? = try {
+-        group.javaClass.getMethod("getGroupOwnerBssid").invoke(group)?.toString()
+-    } catch (e: Throwable) {
+-        null
+-    }
++    // Android 16 exposes the group owner's address on Wi-Fi Direct R2. Legacy radios
++    // legitimately return null even with location enabled.
++    private fun getGroupOwnerBssid(group: WifiP2pGroup): String? =
++        if (Build.VERSION.SDK_INT >= 36 && group.isGroupOwner)
++            runCatching { group.groupOwnerBssid?.toString() }.getOrNull()
++        else null
+ 
+     /**
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
+@@ -1441,5 +1441,9 @@
+         val issue = try {
+             ConnectionIssueBannerPolicy.bannerFor(
+-                standing = ConnectionIssues.standing(this),
++                // TabRuta owns the retry UI for these network failures. Do not route a tap to
++                // the upstream static MAC editor, including a stale banner from version 1.0.
++                standing = ConnectionIssues.standing(this).filterNot {
++                    it.issue in com.andrerinas.openheadunit.tabruta.WirelessPolicy.handled
++                },
+                 dismissedAtEpochMs = settings.connectionIssueDismissedAtEpochMs,
+                 sessionConnected = App.provide(this).commManager.isConnected,
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/SoftApCredentialsProvider.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/SoftApCredentialsProvider.kt
+@@ -878,5 +878,4 @@
+         reservationBssid,
+         listOf(
+-            InterfaceMacReader.read(iface),
+             hardwareAddressOf(iface),
+             InterfaceMacReader.fromIpv6LinkLocal(iface) { false }

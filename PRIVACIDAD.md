@@ -8,11 +8,26 @@ que tengas habilitadas. Conecta solo tu propio móvil y usa una red privada.
 | --- | --- |
 | USB | Android pide autorizar el dispositivo para intercambiar vídeo, sonido y controles. |
 | Bluetooth y dispositivos cercanos | Vinculación y detección del móvil para iniciar el modo inalámbrico. |
-| Wi-Fi, red e Internet | Grupos Wi-Fi Direct y conexiones locales TCP. La conexión por IP utiliza el servidor del móvil. |
-| Ubicación | Android 12 exige ubicación para descubrir dispositivos Wi-Fi Direct. TabRuta usa por defecto la ubicación del teléfono para navegar. |
+| Wi-Fi, red e Internet | Wi-Fi Direct, punto de acceso local y conexión TCP con el servidor del móvil. Consulta de actualizaciones en GitHub. |
+| Ubicación | Android puede exigir la ubicación activa y el acceso preciso para identificar la red local en Android 12 y versiones posteriores. La ayuda de vinculación no pide coordenadas GPS. Para navegar se usa por defecto la posición del móvil. |
 | Micrófono | Audio en directo hacia el móvil cuando solicita entrada de voz. Se puede desactivar en Audio y voz. |
 | Notificaciones y servicio en primer plano | Mantienen la conexión visible y permiten controlar la sesión y la reproducción. |
 | Audio y pantalla activa | Reproducción multimedia, gestión de foco de audio y pantalla encendida durante la proyección. |
+
+| Instalación de aplicaciones | El instalador de Android confirma la actualización elegida. Puedes retirar el permiso de instalar aplicaciones desconocidas en Ajustes. |
+
+La búsqueda de teléfonos solo se inicia desde la pantalla de conexión.
+La ayuda opcional del móvil usa el canal Bluetooth vinculado para comprobar
+el nombre de la red de TabRuta y devolver su dirección Wi-Fi. El asistente
+descarta resultados ajenos y no comparte listas de redes, posiciones ni la clave
+Wi-Fi. La conexión normal de Android Auto intercambia los datos de acceso
+necesarios con el teléfono seleccionado.
+
+Inhouse Services Updater pide a GitHub el catálogo del canal elegido. La
+descarga de la APK se inicia a petición del usuario. GitHub y su servicio
+de distribución pueden recibir la dirección IP y las cabeceras habituales
+de red. El canal, las preferencias y los aplazamientos se guardan en la app.
+El contador de vídeo es local y no transmite mediciones al exterior.
 
 La aplicación conserva preferencias y datos de emparejamiento en el almacenamiento
 privado de Android. Entre ellos puede haber identificadores Bluetooth, redes locales

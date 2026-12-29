@@ -55,7 +55,7 @@
  class HomeFragment : Fragment() {
 +    // TabRuta reuses the service, USB picker and paired-device handoff of the receiver.
 +    private val ruta = com.andrerinas.openheadunit.tabruta.TabletController(
-+        this, ::onUsbClicked, ::onWifiClicked, ::openNetworkList, ::onPrimaryCancelClicked,
++        this, ::onUsbClicked, ::openNetworkList, ::onPrimaryCancelClicked,
 +        ::openProjection, ::exitApp, ::renderHome
 +    )
  

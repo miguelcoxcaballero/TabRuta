@@ -11,16 +11,19 @@ import com.andrerinas.openheadunit.utils.SystemOptimizer
 
 /** Profiles describe preferred input, never a promise about the phone's encoder. */
 enum class Picture(val title: String, val size: Settings.Resolution, val codec: String, val fps: Int) {
+    BALANCED("Recomendada · 1080p", Settings.Resolution._1920x1080, "H.264", 60),
+    COOL("Menos consumo · 720p", Settings.Resolution._1280x720, "H.264", 60),
+    SHARP("Máxima nitidez · 1440p", Settings.Resolution._2560x1440, "H.265", 60),
     ADAPTIVE("Automática", Settings.Resolution.AUTO, "Auto", 60),
-    SHARP("1440p · H.265", Settings.Resolution._2560x1440, "H.265", 60),
-    BALANCED("1080p · H.264", Settings.Resolution._1920x1080, "H.264", 60),
-    SAFE("720p · H.264", Settings.Resolution._1280x720, "H.264", 30);
+    SAFE("Compatibilidad · 720p", Settings.Resolution._1280x720, "H.264", 30);
 
     fun applyTo(s: Settings) {
         s.resolutionId = size.id
         s.fpsLimit = fps
         s.videoCodec = codec
         s.forceSoftwareDecoding = false
+        s.viewMode = Settings.ViewMode.SURFACE
+        s.debugVideoLowLatency = fps == 60
         s.videoProfileStarvationCapStored = false
         s.videoProfileStarvationCapLinks = emptySet()
         s.fullscreenMode = Settings.FullscreenMode.IMMERSIVE
@@ -30,7 +33,7 @@ enum class Picture(val title: String, val size: Settings.Resolution, val codec: 
     }
 
     companion object {
-        fun current(s: Settings) = entries.firstOrNull { it.size.id == s.resolutionId } ?: ADAPTIVE
+        fun current(s: Settings) = entries.firstOrNull { it.size.id == s.resolutionId && it.fps == s.fpsLimit } ?: ADAPTIVE
     }
 }
 
@@ -45,7 +48,25 @@ object TabletProfile {
 
     fun install(context: Context, s: Settings) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getInt(REVISION, 0) >= 1) return
+        val revision = prefs.getInt(REVISION, 0)
+        if (revision >= 2) return
+        if (revision == 1) {
+            // A failed 1.0 attempt left Wi-Fi armed. Do not retry its broken group on every
+            // launch, or reset the user's audio, display, consent or successful pairing.
+            if (s.wifiConnectionMode == WifiLauncherMode.NATIVE &&
+                (s.connectionIssueBssidAtEpochMs > 0L || s.nativeProvenPhones.isEmpty())) {
+                select(s, Link.USB)
+            }
+            if (Picture.current(s) == Picture.ADAPTIVE) {
+                val largeControls = s.dpiPixelDensity > 0
+                Picture.BALANCED.applyTo(s)
+                if (largeControls) s.dpiPixelDensity = 265
+            } else {
+                s.debugVideoLowLatency = s.fpsLimit == 60
+            }
+            prefs.edit().putInt(REVISION, 2).apply()
+            return
+        }
         s.appLanguage = "es"
         s.projectionPlatform = Settings.ProjectionPlatform.ANDROID_AUTO
         s.vehicleDisplayName = "TabRuta"
@@ -54,7 +75,7 @@ object TabletProfile {
         s.displaySizePreset = SystemOptimizer.DisplaySizePreset.LARGE_11_PLUS.name
         s.viewMode = Settings.ViewMode.SURFACE
         s.videoFitMode = Settings.VideoFitMode.FILL
-        Picture.ADAPTIVE.applyTo(s)
+        Picture.BALANCED.applyTo(s)
         s.enableAudioSink = true
         s.mapsAudioOnly = false
         s.useHeadUnitMicrophone = true
@@ -71,7 +92,7 @@ object TabletProfile {
         s.renameNoticeShown = true
         s.homePagesHintShown = true
         select(s, Link.USB)
-        prefs.edit().putInt(REVISION, 1).apply()
+        prefs.edit().putInt(REVISION, 2).apply()
     }
 
     fun accept(context: Context, s: Settings) {
@@ -83,9 +104,12 @@ object TabletProfile {
         Settings.syncUsbConnectOnPlugInToDeviceStorage(context, true)
     }
 
-    fun select(s: Settings, link: Link) {
+    fun select(s: Settings, link: Link, strategy: NativeStrategy = NativeStrategy.WIFI_DIRECT) {
         s.wifiConnectionMode = if (link == Link.SERVER) WifiLauncherMode.MANUAL else WifiLauncherMode.NATIVE
-        s.nativeApStrategy = NativeStrategy.WIFI_DIRECT
+        if (link == Link.WIRELESS) {
+            s.useSystemHotspot = false
+            s.nativeApStrategy = strategy
+        }
         s.connectionModes = when (link) {
             Link.USB -> setOf(Settings.ConnectionMode.USB)
             else -> setOf(Settings.ConnectionMode.USB, Settings.ConnectionMode.WIFI)
@@ -96,10 +120,16 @@ object TabletProfile {
         add(Manifest.permission.BLUETOOTH_CONNECT)
         add(Manifest.permission.BLUETOOTH_SCAN)
         add(Manifest.permission.BLUETOOTH_ADVERTISE)
-        if (sdk >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES) else {
-            add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            add(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
+        if (sdk >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        // Android 13+ moved P2P to Nearby devices. Looking up the active group's Wi-Fi
+        // beacon when a vendor redacts its address still uses the location permission.
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+    fun requiredRadioPermissions(sdk: Int) = wirelessPermissions(sdk).filterNot {
+        sdk >= 33 && (it == Manifest.permission.ACCESS_COARSE_LOCATION ||
+            it == Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
     /** Denial of voice or notification access must never prevent navigation. */
