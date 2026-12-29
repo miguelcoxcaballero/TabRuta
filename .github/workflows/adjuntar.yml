@@ -1,0 +1,63 @@
+name: Adjuntar una distribución firmada
+# Manual-only command. No push, pull request, release or scheduled triggers.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versión ya publicada, sin la v
+        required: true
+        type: string
+      commit:
+        description: Commit exacto de la rama descargas de esa versión
+        required: true
+        type: string
+      checksum:
+        description: SHA-256 del archivo SHA256SUMS.txt de la distribución
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  adjuntar:
+    if: github.repository == 'miguelcoxcaballero/TabRuta' && github.ref == 'refs/heads/main'
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ inputs.commit }}
+      EXPECTED: ${{ inputs.checksum }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Comprobar la entrega pública sin ejecutar su contenido
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          for file in SHA256SUMS.txt "TabRuta-$VERSION.apk" "TabRuta-fuentes-$VERSION.zip"; do
+            curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
+              "https://raw.githubusercontent.com/$REPO/$COMMIT/$file" -o "$file"
+          done
+          echo "$EXPECTED  SHA256SUMS.txt" | sha256sum --strict -c -
+          printf '%s\n' "TabRuta-$VERSION.apk" "TabRuta-fuentes-$VERSION.zip" > files.expected
+          cut -c67- SHA256SUMS.txt | diff -u files.expected -
+          sha256sum --strict -c SHA256SUMS.txt
+      - name: Adjuntar una sola vez a la versión existente
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$REPO/branches/descargas-$VERSION" --jq .commit.sha)" == "$COMMIT" ]]
+          tag="v$VERSION"
+          gh api "repos/$REPO/releases/tags/$tag" > release.json
+          jq -e --arg tag "$tag" '.draft == false and .prerelease == false and .tag_name == $tag' release.json
+          for file in "TabRuta-$VERSION.apk" "TabRuta-fuentes-$VERSION.zip" SHA256SUMS.txt; do
+            if ! jq -e --arg f "$file" '.assets[] | select(.name == $f)' release.json >/dev/null; then
+              gh release upload "$tag" "$file" --repo "$REPO"
+            fi
+            gh api "repos/$REPO/releases/tags/$tag" | jq -e --arg f "$file" \
+              --arg d "sha256:$(sha256sum "$file" | cut -d' ' -f1)" \
+              '.assets[] | select(.name == $f and .state == "uploaded" and .digest == $d)' >/dev/null
+          done
