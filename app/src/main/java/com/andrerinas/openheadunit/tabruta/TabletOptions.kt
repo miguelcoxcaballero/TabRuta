@@ -1,0 +1,282 @@
+package com.andrerinas.openheadunit.tabruta
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings as AndroidSettings
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.RadioGroup
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.Fragment
+import com.andrerinas.openheadunit.App
+import com.andrerinas.openheadunit.BuildConfig
+import com.andrerinas.openheadunit.R
+import com.andrerinas.openheadunit.connection.wifi.WifiLauncherMode
+import com.andrerinas.openheadunit.utils.HeadUnitScreenConfig
+import com.andrerinas.openheadunit.utils.ScreenOrientationPolicy
+import com.andrerinas.openheadunit.utils.Settings
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.radiobutton.MaterialRadioButton
+
+/** Changes are saved immediately. The next projection negotiates picture and audio together. */
+internal class TabletOptions(
+    private val host: Fragment,
+    private val home: TabletHome,
+    private val refresh: () -> Unit,
+    private val microphone: () -> Unit,
+    private val server: () -> Unit,
+    private val bluetooth: () -> Unit,
+    private val stopWireless: () -> Unit,
+) {
+    private val ui = home.ui
+    private val ctx get() = home.context
+    private val app get() = App.provide(ctx)
+    private val s get() = app.settings
+    private var dialog: AlertDialog? = null
+    private var tone: ToneGenerator? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val stopTone = Runnable { silence() }
+
+    private fun LinearLayout.choices(items: List<String>, index: Int, save: (Int) -> Unit) {
+        val group = RadioGroup(ctx).apply { orientation = RadioGroup.VERTICAL }
+        for (text in items) {
+            group.addView(MaterialRadioButton(ctx).apply {
+                id = View.generateViewId()
+                this.text = text
+                textSize = 16f
+                setTextColor(ui.textColor)
+                minimumHeight = ui.dp(54)
+                setPaddingRelative(ui.dp(12), ui.dp(6), ui.dp(10), ui.dp(6))
+            }, RadioGroup.LayoutParams(FULL, WRAP))
+        }
+        group.check(group.getChildAt(index).id)
+        group.setOnCheckedChangeListener { buttons, id ->
+            val selected = buttons.indexOfChild(buttons.findViewById(id))
+            if (selected in items.indices) {
+                save(selected)
+                refresh()
+            }
+        }
+        addView(group, ui.lp())
+    }
+
+    private fun LinearLayout.toggle(copy: String, on: Boolean, change: (Boolean) -> Unit) {
+        addView(MaterialSwitch(ctx).apply {
+            text = copy
+            textSize = 16f
+            isChecked = on
+            setTextColor(ui.textColor)
+            switchPadding = ui.dp(20)
+            minimumHeight = ui.dp(60)
+            background = ui.ripple(radius = 10)
+            setOnCheckedChangeListener { _, value ->
+                change(value)
+                refresh()
+            }
+        }, ui.lp())
+    }
+
+    private fun LinearLayout.breakLine() {
+        addView(ui.divider(), ui.lp(FULL, 1).apply { topMargin = ui.dp(14); bottomMargin = ui.dp(8) })
+    }
+
+    private fun LinearLayout.reconnectHint() {
+        if (app.commManager.isConnected) {
+            addView(ui.note("Vuelve a conectar el teléfono para aplicar los cambios."))
+        }
+    }
+
+    private fun present(builder: MaterialAlertDialogBuilder) {
+        dialog?.dismiss()
+        dialog = builder.create().apply { show() }
+    }
+
+    fun screen() {
+        silence()
+        val bounds = host.requireActivity().windowManager.currentWindowMetrics.bounds
+        val body = ui.page("Pantalla")
+        val actual = if (app.commManager.isConnected) {
+            " · Vídeo de ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
+        } else ""
+        body.addView(ui.note("Ventana de ${bounds.width()} × ${bounds.height()} px$actual"))
+        body.reconnectHint()
+        body.addView(ui.section("Calidad de imagen"))
+        body.choices(Picture.entries.map {
+            it.title + if (it == Picture.ADAPTIVE) " · hasta 60 fps" else " · ${it.fps} fps"
+        }, Picture.current(s).ordinal) { index ->
+            val larger = s.dpiPixelDensity > 0
+            Picture.entries[index].applyTo(s)
+            setControlSize(larger)
+        }
+        body.addView(ui.note("El teléfono decide la calidad final. Si hay cortes o la pantalla se queda en negro, prueba 1080p o 720p."))
+        body.breakLine()
+        body.addView(ui.section("Visualización"))
+        body.toggle("Llenar la pantalla", s.videoFitMode == Settings.VideoFitMode.FILL) { fill ->
+            s.videoFitMode = if (fill) Settings.VideoFitMode.FILL else Settings.VideoFitMode.CONTAIN
+        }
+        body.toggle("Controles más grandes", s.dpiPixelDensity > 0, ::setControlSize)
+        val orientation = ScreenOrientationPolicy.effective(
+            s.screenOrientation, Build.VERSION.SDK_INT, ctx.resources.configuration.smallestScreenWidthDp,
+            host.requireActivity().isInMultiWindowMode
+        )
+        if (orientation == Settings.ScreenOrientation.SYSTEM) {
+            body.addView(ui.note("Android controla el giro de esta ventana. Coloca la tablet en horizontal y maximiza TabRuta para usar todo el panel."))
+        } else {
+            body.toggle("Girar 180°", s.screenOrientation == Settings.ScreenOrientation.LANDSCAPE_REVERSE) { flip ->
+                s.screenOrientation = if (flip) Settings.ScreenOrientation.LANDSCAPE_REVERSE else Settings.ScreenOrientation.LANDSCAPE
+                host.activity?.requestedOrientation = s.screenOrientation.androidOrientation
+            }
+        }
+        home.showSection(Destination.DISPLAY, body)
+    }
+
+    private fun setControlSize(enlarged: Boolean) {
+        s.dpiPixelDensity = if (!enlarged) 0 else when (Picture.current(s)) {
+            Picture.SAFE -> 210
+            Picture.BALANCED -> 265
+            else -> 310
+        }
+    }
+
+    fun audio() {
+        silence()
+        val body = ui.page("Audio y voz")
+        body.reconnectHint()
+        body.addView(ui.section("Salida de audio"))
+        body.choices(listOf("Música y navegación en la tablet", "Solo indicaciones en la tablet", "Dejar el audio en el teléfono"),
+            when { !s.enableAudioSink -> 2; s.mapsAudioOnly -> 1; else -> 0 }) { choice ->
+            s.enableAudioSink = choice != 2
+            s.mapsAudioOnly = choice == 1
+        }
+        val manager = ctx.getSystemService(AudioManager::class.java)
+        val volume = manager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
+        val maximum = manager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 0
+        body.addView(ui.row().apply {
+            if (ui.compact || ui.largeText) orientation = LinearLayout.VERTICAL
+            addView(ui.button("Probar sonido", R.drawable.ruta_play_arrow) { playTone() }, ui.lp(WRAP))
+            addView(ui.label("Volumen multimedia · $volume de $maximum", 14, ui.secondary),
+                ui.lp(WRAP).apply { marginStart = ui.dp(if (orientation == LinearLayout.VERTICAL) 0 else 20) })
+        }, ui.lp().apply { topMargin = ui.dp(8) })
+        body.breakLine()
+        body.addView(ui.section("Micrófono"))
+        val allowed = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        body.toggle("Usar el micrófono para el asistente", s.useHeadUnitMicrophone && allowed) { on ->
+            if (on && !allowed) microphone() else s.useHeadUnitMicrophone = on
+        }
+        body.toggle("Reducir eco y ruido", s.micEchoCanceler) { enabled ->
+            s.micEchoCanceler = enabled
+            s.micNoiseSuppressor = enabled
+        }
+        body.addView(ui.note("El tono se reproduce en la salida multimedia de la tablet. Las llamadas dependen del manos libres Bluetooth del teléfono o del coche."))
+        home.showSection(Destination.AUDIO, body)
+    }
+
+    private fun playTone() {
+        silence()
+        try {
+            tone = ToneGenerator(AudioManager.STREAM_MUSIC, 55)
+            if (tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 220) != true) showAudioError()
+            handler.postDelayed(stopTone, 500)
+        } catch (_: RuntimeException) {
+            silence()
+            showAudioError()
+        }
+    }
+
+    private fun showAudioError() =
+        Toast.makeText(ctx, "No se pudo reproducir el tono en esta salida.", Toast.LENGTH_SHORT).show()
+
+    fun silence() {
+        handler.removeCallbacks(stopTone)
+        tone?.release()
+        tone = null
+    }
+
+    fun destroy() {
+        silence()
+        dialog?.dismiss()
+        dialog = null
+    }
+
+    fun help() {
+        silence()
+        val body = ui.page("Ayuda")
+        fun row(icon: Int, title: String, copy: String, click: () -> Unit) {
+            body.addView(ui.Action(icon, title, copy, click).view, ui.lp())
+        }
+        body.addView(ui.section("Conectar el teléfono"))
+        row(R.drawable.ruta_usb, "Conectar por USB-C", "Cables de datos y permisos USB.") {
+            info("Conectar por USB-C", "Usa un cable que transfiera datos. La tablet debe controlar la conexión USB. Si el teléfono carga la tablet, conecta un adaptador OTG en la Tab S8 y otro cable de datos hacia el teléfono.\n\nEn Conexión, pulsa Por USB. Desbloquea el teléfono, elige Android Auto y concede acceso en los dos dispositivos.")
+        }
+        row(R.drawable.ruta_settings_bluetooth, "Vincular por Bluetooth", "Prepara la conexión inalámbrica con Wi-Fi Direct.") {
+            present(MaterialAlertDialogBuilder(ctx).setTitle("Bluetooth y Wi-Fi Direct")
+                .setMessage("Activa Bluetooth y Wi-Fi en los dos dispositivos. Vincula el teléfono y la Tab S8, vuelve a Conexión y pulsa Sin cables. Acepta Android Auto en el teléfono. La conexión Wi-Fi Direct se configura automáticamente.")
+                .setPositiveButton("Abrir Bluetooth") { _, _ -> bluetooth() }.setNegativeButton("Volver", null))
+        }
+        row(R.drawable.ruta_network_wifi, "Conectar por IP del móvil", "Usa el servidor de Android Auto en una red privada.") {
+            present(MaterialAlertDialogBuilder(ctx).setTitle("Servidor del móvil")
+                .setMessage("Usa solo una red local de confianza. Conecta ambos dispositivos a ella o comparte la conexión del móvil.\n\nEn el móvil abre los ajustes de Android Auto, toca diez veces Versión y activa el servidor de la unidad principal en el menú ⋮.\n\nAñade la IP del teléfono y conéctate. Detén el servidor cuando termines.")
+                .setPositiveButton("Abrir lista") { _, _ -> server() }.setNegativeButton("Volver", null))
+        }
+        if (s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.NATIVE) {
+            row(R.drawable.ruta_pause, "Pausar Wi-Fi", "Deja de buscar teléfonos sin apagar el Wi-Fi de la tablet.") {
+                stopWireless()
+                help()
+            }
+        }
+        body.breakLine()
+        body.addView(ui.section("Esta tablet"))
+        row(R.drawable.ruta_troubleshoot, "Diagnóstico y permisos", "Comprueba la pantalla, la conexión y el audio.", ::diagnostics)
+        if (!ui.drawer) row(R.drawable.ruta_info, "Acerca de TabRuta", "Versión, licencia y código fuente.", ::about)
+        home.showSection(Destination.HELP, body)
+    }
+
+    private fun info(title: String, copy: String) = present(
+        MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(copy).setPositiveButton("Entendido", null)
+    )
+
+    private fun diagnostics() {
+        val pm = ctx.packageManager
+        val mic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val near = TabletProfile.wirelessPermissions(Build.VERSION.SDK_INT).all {
+            ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED
+        }
+        val screen = host.requireActivity().windowManager.currentWindowMetrics.bounds
+        val audio = ctx.getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
+        fun yes(value: Boolean) = if (value) "sí" else "no"
+        val copy = listOf(
+            "${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
+            "Ventana de ${screen.width()} × ${screen.height()} px",
+            "USB host disponible · " + yes(pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)),
+            "Wi-Fi Direct disponible · " + yes(pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)),
+            "Permisos inalámbricos · " + yes(near),
+            "Altavoz integrado · " + yes(audio.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }),
+            "Permiso de micrófono · " + yes(mic),
+            "Proyección conectada · " + yes(app.commManager.isConnected)
+        ).joinToString("\n")
+        present(MaterialAlertDialogBuilder(ctx).setTitle("Diagnóstico local").setMessage(copy)
+            .setPositiveButton("Permisos") { _, _ ->
+                host.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+            }.setNegativeButton("Cerrar", null))
+    }
+
+    fun about() = present(MaterialAlertDialogBuilder(ctx).setTitle("TabRuta · ${BuildConfig.VERSION_NAME}")
+        .setMessage("Receptor de Android Auto para la Galaxy Tab S8. Adaptación de Open Headunit 4.2.3 de André Rinas y sus colaboradores, basado en Headunit de Michael Reid.\n\nSoftware libre AGPL v3, sin garantía. Android Auto es una marca de Google LLC. Proyecto independiente sin afiliación con Google o Samsung.")
+        .setPositiveButton("Código fuente") { _, _ ->
+            val open = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/miguelcoxcaballero/TabRuta"))
+            runCatching { host.startActivity(open) }.onFailure { info("Código fuente", open.dataString.orEmpty()) }
+        }
+        .setNeutralButton("Licencia") { _, _ -> info("AGPL v3", ctx.assets.open("LICENSE").bufferedReader().use { it.readText() }) }
+        .setNegativeButton("Cerrar", null))
+}

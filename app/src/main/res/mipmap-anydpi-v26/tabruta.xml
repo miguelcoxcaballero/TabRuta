@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ruta_ink" />
+    <foreground android:drawable="@drawable/ruta_icon" />
+    <monochrome android:drawable="@drawable/ruta_monochrome" />
+</adaptive-icon>

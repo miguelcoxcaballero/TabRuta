@@ -1,0 +1,38 @@
+<resources>
+    <style name="Theme.TabRuta" parent="AppTheme">
+        <item name="colorPrimary">@color/ruta_blue</item>
+        <item name="colorSecondary">@color/ruta_blue</item>
+        <item name="colorAccent">@color/ruta_blue</item>
+        <item name="android:colorAccent">@color/ruta_blue</item>
+        <item name="colorOnPrimary">@color/ruta_on_blue</item>
+        <item name="colorPrimaryContainer">@color/ruta_tonal</item>
+        <item name="colorOnPrimaryContainer">@color/ruta_on_tonal</item>
+        <item name="colorSurface">@color/ruta_surface</item>
+        <item name="colorSurfaceVariant">@color/ruta_item</item>
+        <item name="colorOnSurface">@color/ruta_text</item>
+        <item name="colorOnSurfaceVariant">@color/ruta_secondary</item>
+        <item name="colorSecondaryContainer">@color/ruta_tonal</item>
+        <item name="colorOnSecondaryContainer">@color/ruta_on_tonal</item>
+        <item name="colorControlActivated">@color/ruta_blue</item>
+        <item name="colorControlNormal">@color/ruta_secondary</item>
+        <item name="colorOutline">@color/ruta_secondary</item>
+        <item name="colorOutlineVariant">@color/ruta_outline</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.TabRuta.Dialog</item>
+    </style>
+    <style name="ThemeOverlay.TabRuta.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">@color/ruta_blue</item>
+        <item name="colorSurface">@color/ruta_surface</item>
+        <item name="colorOnSurface">@color/ruta_text</item>
+        <item name="colorOnSurfaceVariant">@color/ruta_secondary</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
+    </style>
+    <style name="Theme.TabRuta.Splash" parent="SplashTheme">
+        <item name="android:windowSplashScreenBackground">@color/ruta_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ruta_icon</item>
+        <item name="android:statusBarColor">@color/ruta_surface</item>
+        <item name="android:navigationBarColor">@color/ruta_surface</item>
+    </style>
+</resources>

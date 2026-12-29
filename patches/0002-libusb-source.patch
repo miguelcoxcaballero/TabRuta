@@ -1,0 +1,37 @@
+--- a/app/src/main/cpp/CMakeLists.txt
++++ b/app/src/main/cpp/CMakeLists.txt
+@@ -19,12 +19,18 @@
+ # Target 1: usbhelper (Libusb Support)
+ # =========================================================================
+ 
+-# Define imported precompiled libusb1.0.so library (which is now 16 KB page-aligned)
+-add_library(usb1.0 SHARED IMPORTED)
+-
+-set_target_properties(usb1.0 PROPERTIES
+-    IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libusb1.0.so"
++# TabRuta. Use the same Android source units and config as libusb's android/jni/libusb.mk.
++set(USB_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/libusb-1.0.30")
++set(USB_CORE "${USB_SOURCE}/libusb")
++add_library(usb1.0 SHARED
++    "${USB_CORE}/core.c" "${USB_CORE}/descriptor.c" "${USB_CORE}/hotplug.c"
++    "${USB_CORE}/io.c" "${USB_CORE}/sync.c" "${USB_CORE}/strerror.c"
++    "${USB_CORE}/os/linux_usbfs.c" "${USB_CORE}/os/events_posix.c"
++    "${USB_CORE}/os/threads_posix.c" "${USB_CORE}/os/linux_netlink.c"
+ )
++target_include_directories(usb1.0 PUBLIC "${USB_CORE}" PRIVATE "${USB_SOURCE}/android" "${USB_CORE}/os")
++target_compile_options(usb1.0 PRIVATE -fvisibility=hidden -pthread)
++target_link_libraries(usb1.0 PRIVATE log)
+ 
+ # Define our JNI wrapper library
+ add_library(usbhelper SHARED usbhelper.c carplay_usbfs.c)
+--- a/app/src/main/cpp/usbhelper.c
++++ b/app/src/main/cpp/usbhelper.c
+@@ -2,7 +2,7 @@
+ #include <android/log.h>
+ #include <string.h>
+ #include <stdlib.h>
+-#include "libusb.h"
++#include <libusb.h>
+ 
+ #define LOG_TAG "UsbNative"
+ #define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)

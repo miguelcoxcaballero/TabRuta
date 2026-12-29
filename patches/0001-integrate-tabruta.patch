@@ -1,0 +1,258 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/App.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/App.kt
+@@ -28,7 +28,6 @@
+ import android.os.SystemClock
+ import com.andrerinas.openheadunit.main.AppDrawerFragment
+ import com.andrerinas.openheadunit.main.FloatingButtonManager
+-import java.io.File
+ 
+ class App : Application(), Application.ActivityLifecycleCallbacks {
+ 
+@@ -100,20 +99,14 @@
+             AppLog.w("Conscrypt not available - TLS 1.2 may not work on this device")
+         }
+ 
+-        AppLog.d( "native library dir ${applicationInfo.nativeLibraryDir}")
+-
+-        File(applicationInfo.nativeLibraryDir).listFiles()?.forEach { file ->
+-            AppLog.d( "   ${file.name}")
+-        }
+-
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+-            val serviceChannel = NotificationChannel(defaultChannel, "Headunit Service", NotificationManager.IMPORTANCE_LOW)
+-            serviceChannel.description = "Persistent service notification"
++            val serviceChannel = NotificationChannel(defaultChannel, "Conexión de TabRuta", NotificationManager.IMPORTANCE_LOW)
++            serviceChannel.description = "Estado y controles de conexión del teléfono"
+             serviceChannel.setShowBadge(false)
+             notificationManager.createNotificationChannel(serviceChannel)
+ 
+-            val mediaChannel = NotificationChannel(BackgroundNotification.mediaChannel, "Media Playback", NotificationManager.IMPORTANCE_LOW)
++            val mediaChannel = NotificationChannel(BackgroundNotification.mediaChannel, "Multimedia", NotificationManager.IMPORTANCE_LOW)
+             mediaChannel.setSound(null, null)
+             mediaChannel.setShowBadge(false)
+             notificationManager.createNotificationChannel(mediaChannel)
+@@ -139,12 +132,8 @@
+         if (unlockedInitDone) return
+         unlockedInitDone = true
+ 
+-        // Root support
+-        component.suExecutor.register()
+-        if (Build.VERSION.SDK_INT >= 26)
+-            com.andrerinas.openheadunit.connection.wifi.scan.WifiScanControl.initialize(this)
+-
+-        val settings = Settings(this) // Create a Settings instance
++        val settings = Settings(this)
++        com.andrerinas.openheadunit.tabruta.TabletProfile.install(this, settings)
+         AppLog.init(settings, this) // Initialize AppLog with settings for conditional logging
+ 
+         // Sync auto-start settings to device-protected storage so that
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/HomeFragment.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/HomeFragment.kt
+@@ -98,6 +98,11 @@
+ import kotlin.math.roundToInt
+ 
+ class HomeFragment : Fragment() {
++    // TabRuta reuses the service, USB picker and paired-device handoff of the receiver.
++    private val ruta = com.andrerinas.openheadunit.tabruta.TabletController(
++        this, ::onUsbClicked, ::onWifiClicked, ::openNetworkList, ::onPrimaryCancelClicked,
++        ::openProjection, ::exitApp, ::renderHome
++    )
+ 
+     private val commManager get() = App.provide(requireContext()).commManager
+ 
+@@ -222,7 +227,8 @@
+     }
+ 
+     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+-        FrameLayout(inflater.context).also { inflateHomeContent(it) }
++        if (activity is MainActivity) ruta.create(inflater, container)
++        else FrameLayout(inflater.context).also { inflateHomeContent(it) }
+ 
+     private fun inflateHomeContent(container: FrameLayout) {
+         cachedPalette = null
+@@ -548,6 +554,11 @@
+             )
+         )
+         this.decision = decision
++        if (ruta.attached) {
++            ruta.render(decision, usbPhone != null)
++            reportBringUpOwner()
++            return
++        }
+         // A connection that starts under the hint takes the screen back; the hint was seen.
+         if (pagesHint != null && (commManager.isConnected || !HomePagesHintPolicy.isIdle(decision.status))) {
+             pagesHint?.close(HomePagesHintView.Reason.LEFT)
+@@ -2316,6 +2327,15 @@
+         AppLog.i("HomeFragment: onResume. isConnected=${commManager.isConnected}")
+         val root = requireView()
+         val homeSettings = App.provide(requireContext()).settings
++        if (ruta.attached) {
++            renderHome()
++            refreshProjectionHealthSuggestion()
++            if (requestDriverSelection) {
++                requestDriverSelection = false
++                ruta.wireless()
++            }
++            return
++        }
+         applyLayoutSettings(root, homeSettings)
+         updateLauncherViews()
+         renderHome()
+@@ -2601,6 +2621,7 @@
+     }
+ 
+     override fun onDestroyView() {
++        ruta.destroy()
+         super.onDestroyView()
+         noticesLayoutListener?.let { activity?.findViewById<View>(R.id.status_notices)?.removeOnLayoutChangeListener(it) }
+         noticesLayoutListener = null
+@@ -2624,6 +2645,7 @@
+     }
+ 
+     override fun onPause() {
++        ruta.pause()
+         super.onPause()
+         driverCountdownTimer?.cancel()
+         driverCountdownTimer = null
+@@ -2874,7 +2896,7 @@
+         val bondedDevices = cands.all.map { it.device }
+         if (bondedDevices.isEmpty()) {
+             if (BluetoothDevicePicker.showManufacturerDevices(requireContext(), cands.inventory)) return
+-            ToastUtils.showToast(requireContext(), "No paired Bluetooth devices found", Toast.LENGTH_SHORT, force = true)
++            ToastUtils.showToast(requireContext(), "Vincula el móvil por Bluetooth y vuelve a intentarlo.", Toast.LENGTH_SHORT, force = true)
+             return
+         }
+ 
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
+@@ -180,7 +180,7 @@
+             }
+         }
+ 
+-        setTheme(R.style.AppTheme)
++        setTheme(R.style.Theme_TabRuta)
+         val mainSettings = Settings(this)
+         val isNightActive = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+         val isExtremeDark = mainSettings.appTheme == Settings.AppTheme.EXTREME_DARK ||
+@@ -291,7 +291,7 @@
+             findViewById<View>(R.id.splash_overlay)?.visibility = View.GONE
+         } else if (savedInstanceState == null) {
+             val elapsedSinceStart = SystemClock.elapsedRealtime() - App.appStartTime
+-            val targetTotalDuration = 1200L
++            val targetTotalDuration = 350L
+             val actualDelay = (targetTotalDuration - elapsedSinceStart).coerceAtLeast(0L)
+             findViewById<View>(R.id.splash_overlay)?.bringToFront()
+             showSplashWithDelay(actualDelay)
+@@ -1688,24 +1688,8 @@
+         }
+     }
+ 
+-    fun checkSetupFlow() {
+-        val appSettings = Settings(this)
+-        // Show the intelligent onboarding wizard once whenever the stored version is
+-        // older than the current one (covers fresh installs and upgraders alike).
+-        val wizardPending = appSettings.onboardingVersion < OnboardingActivity.CURRENT_ONBOARDING_VERSION
+-        if (wizardPending && !OnboardingActivity.deferredThisSession) {
+-            // The wizard's permissions step handles runtime permissions, so don't also prompt here.
+-            // The wizard has a task of its own (see the manifest), so a Home intent that clears
+-            // this singleTask activity's task leaves it alive. NEW_TASK with the same plain intent
+-            // brings that task back as it was, at the step and screen the user left, instead of
+-            // starting a second wizard, however many times this runs.
+-            startActivity(Intent(this, OnboardingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+-        } else if (!wizardPending) {
+-            // Onboarding already completed (e.g. upgraders): request runtime permissions directly.
+-            requestPermissions()
+-        }
+-        // Wizard deferred this session ("Do it later"): wait until it runs on the next launch.
+-    }
++    // The tablet panel explains and requests each permission when the feature is chosen.
++    fun checkSetupFlow() = Unit
+ 
+     override fun onWindowFocusChanged(hasFocus: Boolean) {
+         super.onWindowFocusChanged(hasFocus)
+--- a/app/src/main/java/com/andrerinas/openheadunit/utils/UpdateChecker.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/utils/UpdateChecker.kt
+@@ -83,8 +83,8 @@
+ 
+ object UpdateChecker {
+     private const val TAG = "UpdateChecker"
+-    private const val GITHUB_RELEASES_API = "https://api.github.com/repos/andreknieriem/open-headunit/releases?per_page=5"
+-    const val GITHUB_RELEASES_WEB = "https://github.com/andreknieriem/open-headunit/releases"
++    private const val GITHUB_RELEASES_API = "https://api.github.com/repos/miguelcoxcaballero/TabRuta/releases?per_page=5"
++    const val GITHUB_RELEASES_WEB = "https://github.com/miguelcoxcaballero/TabRuta/releases"
+ 
+     fun isPlayStoreInstallation(context: Context): Boolean {
+         if (BuildConfig.FLAVOR == "playstore") return true
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/AboutFragment.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/AboutFragment.kt
+@@ -38,9 +38,9 @@
+         sb.append("<b>Special thanks to Mike Reidis for the original idea and android auto protocol and code.</b><br/>")
+         sb.append("<a href=\"https://github.com/mikereidis/headunit\">https://github.com/mikereidis/headunit</a><br/><br/>")
+         sb.append(getString(R.string.about_carplay_credit)).append("<br/><br/>")
+-        sb.append("<h3>Issues, bugs, and feedback or questions</h3>")
+-        sb.append("If you need any help, go to the github page of this app. You will additionally can support me via <a href=\"https://www.paypal.me/anrinas\">Paypal</a><br/>")
+-        sb.append("<a href=\"https://github.com/andreknieriem/open-headunit\">https://github.com/andreknieriem/open-headunit</a><br/><br/>")
++        sb.append("<h3>TabRuta</h3>")
++        sb.append("Adaptación de <a href='https://github.com/andreknieriem/open-headunit'>Open Headunit 4.2.3</a> para la Galaxy Tab S8.<br/>")
++        sb.append("<a href='https://github.com/miguelcoxcaballero/TabRuta'>Código fuente de TabRuta y soporte</a><br/><br/>")
+ 
+         sb.append(parseMarkdownToHtml(readAsset("CHANGELOG.md")))
+         sb.append("<br/><br/>")
+--- a/app/src/main/res/layout/activity_main.xml
++++ b/app/src/main/res/layout/activity_main.xml
+@@ -356,7 +356,7 @@
+         android:id="@+id/splash_overlay"
+         android:layout_width="match_parent"
+         android:layout_height="match_parent"
+-        android:background="@color/splash_background"
++        android:background="@color/ruta_surface"
+         android:clickable="true"
+         android:focusable="true"
+         android:gravity="center">
+@@ -370,26 +370,7 @@
+             <ImageView
+                 android:layout_width="160dp"
+                 android:layout_height="160dp"
+-                android:src="@drawable/splash_logo" />
+-
+-            <TextView
+-                android:layout_width="wrap_content"
+-                android:layout_height="wrap_content"
+-                android:layout_marginTop="14dp"
+-                android:text="OPEN"
+-                android:textColor="@color/splash_text_white"
+-                android:textSize="35sp"
+-                android:textStyle="bold" />
+-
+-            <TextView
+-                android:layout_width="wrap_content"
+-                android:layout_height="wrap_content"
+-                android:layout_marginTop="-4dp"
+-                android:text="Headunit"
+-                android:textAllCaps="true"
+-                android:textColor="@color/splash_text_revived"
+-                android:textSize="35sp"
+-                android:textStyle="bold" />
++                android:src="@drawable/ruta_icon" />
+ 
+         </LinearLayout>
+     </RelativeLayout>
+--- a/app/src/main/res/drawable/splash_background.xml
++++ b/app/src/main/res/drawable/splash_background.xml
+@@ -1,12 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+-    <item android:drawable="@color/splash_background" />
+-    <item
+-        android:width="160dp"
+-        android:height="160dp"
+-        android:gravity="center">
+-        <bitmap
+-            android:gravity="center"
+-            android:src="@drawable/splash_logo" />
+-    </item>
++    <item android:drawable="@color/ruta_surface" />
++    <item android:drawable="@drawable/ruta_icon" android:gravity="center" android:width="160dp" android:height="160dp" />
+ </layer-list>
+\ No newline at end of file

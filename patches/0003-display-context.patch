@@ -1,0 +1,55 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/utils/ProjectionHealthStore.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/utils/ProjectionHealthStore.kt
+@@ -37,7 +37,7 @@
+         @Suppress("DEPRECATION")
+         when {
+             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+-                hostContext.display?.getRealMetrics(metrics)
++                com.andrerinas.openheadunit.tabruta.TabletMetrics.read(hostContext, metrics)
+             Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 ->
+                 (hostContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+                     .defaultDisplay.getRealMetrics(metrics)
+--- a/app/src/main/java/com/andrerinas/openheadunit/utils/SystemOptimizer.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/utils/SystemOptimizer.kt
+@@ -38,7 +38,7 @@
+ 
+         @Suppress("DEPRECATION")
+         when {
+-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> context.display?.getRealMetrics(metrics)
++            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> com.andrerinas.openheadunit.tabruta.TabletMetrics.read(context, metrics)
+             // getRealMetrics is API 17; on API 16 it does not exist, so fall back to getMetrics.
+             Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 ->
+                 windowManager.defaultDisplay.getRealMetrics(metrics)
+--- a/app/src/main/java/com/andrerinas/openheadunit/decoder/video/preflight/VideoPreflightRunner.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/decoder/video/preflight/VideoPreflightRunner.kt
+@@ -532,7 +532,7 @@
+         val metrics = DisplayMetrics()
+         @Suppress("DEPRECATION")
+         when {
+-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> context.display?.getRealMetrics(metrics)
++            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> com.andrerinas.openheadunit.tabruta.TabletMetrics.read(context, metrics)
+             Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 ->
+                 (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+                     .defaultDisplay.getRealMetrics(metrics)
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/DpiSettingsFragment.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/DpiSettingsFragment.kt
+@@ -270,7 +270,7 @@
+         val m = DisplayMetrics()
+         try {
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+-                requireContext().display?.getRealMetrics(m)
++                com.andrerinas.openheadunit.tabruta.TabletMetrics.read(requireContext(), m)
+             } else {
+                 @Suppress("DEPRECATION")
+                 (requireContext().getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(m)
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/SettingsFragment.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/SettingsFragment.kt
+@@ -3820,7 +3820,7 @@
+         val m = android.util.DisplayMetrics()
+         try {
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+-                requireActivity().display?.getRealMetrics(m)
++                com.andrerinas.openheadunit.tabruta.TabletMetrics.read(requireActivity(), m)
+             } else {
+                 @Suppress("DEPRECATION")
+                 (requireContext().getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager)

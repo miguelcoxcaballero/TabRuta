@@ -1,0 +1,41 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="152dp"
+    android:viewportWidth="320" android:viewportHeight="152">
+    <!-- A flat illustration of the two devices. The projected picture is schematic. -->
+    <path android:fillColor="@color/ruta_illustration_bg"
+        android:pathData="M12,89C9,64 33,41 60,41C91,41 106,10 147,10C192,10 211,43 245,36C287,27 315,54 310,85C306,114 272,132 240,132H67C34,132 15,118 12,89Z"/>
+    <path android:strokeColor="@color/ruta_illustration_outline" android:strokeLineCap="round" android:strokeWidth="2.4"
+        android:pathData="M13,132H307"/>
+    <!-- Tablet -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="@color/ruta_illustration_outline" android:strokeWidth="2.8"
+        android:pathData="M36,30H177Q188,30 188,41V121Q188,132 177,132H36Q25,132 25,121V41Q25,30 36,30Z"/>
+    <group>
+        <clip-path android:pathData="M38,37H175Q181,37 181,43V119Q181,125 175,125H38Q32,125 32,119V43Q32,37 38,37Z"/>
+        <path android:fillColor="#A8D9FF" android:pathData="M32,37H181V125H32Z"/>
+        <path android:fillColor="#FFF1BB" android:pathData="M119,67a14,14 0,1 0,28 0a14,14 0,1 0,-28 0"/>
+        <path android:fillColor="#F8FAFD" android:pathData="M35,55Q37,49 44,49H63Q70,49 70,55Q70,61 63,61H36Q31,61 35,55ZM83,55H91A3,3 0,0 1,91 61H83A3,3 0,0 1,83 55Z"/>
+        <path android:fillColor="#5E97F6" android:pathData="M24,99L80,60Q84,57 88,61L110,83L117,78Q122,75 126,79L176,113H24Z"/>
+        <path android:fillColor="#188038" android:pathData="M104,92Q142,84 160,73Q174,64 185,63V125H103Z"/>
+        <path android:fillColor="#81C995" android:pathData="M21,72Q66,76 101,92L132,93Q162,96 189,112V129H21Z"/>
+        <path android:fillColor="#1967D2" android:pathData="M95,89H112L166,127H42Z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M103,92H105L105.5,97H102.5ZM102,101H106L107,108H101ZM100,114H108L109,125H99Z"/>
+    </group>
+    <!-- Connection -->
+    <path android:strokeColor="@color/ruta_blue" android:strokeLineCap="round" android:strokeWidth="3.6"
+        android:pathData="M200,74Q216,59 232,74M206,81Q216,71 226,81M212,88Q216,84 220,88"/>
+    <path android:fillColor="@color/ruta_blue" android:pathData="M214,94a2,2 0,1 0,4 0a2,2 0,1 0,-4 0"/>
+    <!-- Phone -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="@color/ruta_illustration_outline" android:strokeWidth="2.8"
+        android:pathData="M255,16H287Q298,16 298,27V121Q298,132 287,132H255Q244,132 244,121V27Q244,16 255,16Z"/>
+    <group>
+        <clip-path android:pathData="M256,21H286Q293,21 293,28V120Q293,127 286,127H256Q249,127 249,120V28Q249,21 256,21Z"/>
+        <path android:fillColor="#D3E3FD" android:pathData="M247,20H294V128H247Z"/>
+        <path android:fillColor="#A8C7FA" android:pathData="M246,44Q271,43 286,26L296,12V104L248,89Z"/>
+        <path android:fillColor="#4285F4" android:pathData="M243,86Q283,97 300,64V136H242Z"/>
+        <path android:fillColor="#1967D2" android:pathData="M245,97Q278,99 297,124V136H242Z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M253,71a18,18 0,1 0,36 0a18,18 0,1 0,-36 0"/>
+        <path android:fillColor="#0B57D0" android:pathData="M270,59Q271,57 272,59L281,80Q281,81 280,81L271,77L262,81Q261,81 261,80Z"/>
+        <path android:fillColor="#202124" android:pathData="M269,27a2,2 0,1 0,4 0a2,2 0,1 0,-4 0"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M264,122H278"/>
+    </group>
+</vector>

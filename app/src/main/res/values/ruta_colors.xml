@@ -1,0 +1,18 @@
+<resources>
+    <color name="ruta_background">#F0F4F9</color>
+    <color name="ruta_surface">#FFFFFF</color>
+    <color name="ruta_item">#F0F4F9</color>
+    <color name="ruta_text">#1F1F1F</color>
+    <color name="ruta_secondary">#444746</color>
+    <color name="ruta_outline">#D8DCE2</color>
+    <color name="ruta_blue">#0B57D0</color>
+    <color name="ruta_on_blue">#FFFFFF</color>
+    <color name="ruta_selected">#C2E7FF</color>
+    <color name="ruta_on_selected">#001D35</color>
+    <color name="ruta_tonal">#D3E3FD</color>
+    <color name="ruta_on_tonal">#041E49</color>
+    <color name="ruta_error">#B3261E</color>
+    <color name="ruta_ink">#FFFFFF</color>
+    <color name="ruta_illustration_bg">#EAF2FF</color>
+    <color name="ruta_illustration_outline">#23395E</color>
+</resources>

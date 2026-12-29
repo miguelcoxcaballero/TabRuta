@@ -1,0 +1,13 @@
+* text=auto
+*.patch text eol=lf whitespace=-blank-at-eol
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.webp binary
+*.woff2 binary
+*.ttf binary
+# Preserve third-party license notices as published.
+app/src/main/assets/licenses/*.txt whitespace=-blank-at-eol,-blank-at-eof
+docs/assets/*-LICENSE.txt whitespace=-blank-at-eol,-blank-at-eof
