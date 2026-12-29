@@ -20,13 +20,16 @@ internal class LinkRecovery {
         val busy: Boolean = false,
         val awake: Boolean = true,
         val stage: ConnectionStage? = null,
-        val anotherNetwork: Boolean = true
+        val anotherNetwork: Boolean = true,
+        val handsFree: Boolean = false,
+        val associated: Boolean = false
     )
 
     private var started = -1L
     private var lastProgress = -1L
     private var endedAt = -1L
     private var lastProbe = -1L
+    private var lastWake = -1L
     private var repairedListener = false
     private var secondWake = false
     private var shared = false
@@ -45,10 +48,11 @@ internal class LinkRecovery {
             lastProgress = s.now
             return Action.WAIT
         }
-        if (s.exchanging || s.joining) {
+        if (s.exchanging || s.joining || s.associated) {
             sawExchange = true
-            shared = shared || s.joining
+            shared = shared || s.joining || s.associated
             step = when {
+                s.associated -> LinkStep.ASSOCIATED
                 s.joining -> LinkStep.JOINING
                 s.stage == ConnectionStage.SENDING_CREDENTIALS -> LinkStep.SENDING
                 else -> LinkStep.ANSWERED
@@ -61,15 +65,22 @@ internal class LinkRecovery {
         val quiet = s.now - lastProgress
         val elapsed = s.now - started
         step = when {
+            s.handsFree && !sawExchange -> LinkStep.HANDS_FREE
             sawExchange || secondWake || repairedListener -> LinkStep.RECOVERING
+            s.inFlight -> LinkStep.WAITING
             elapsed >= 8_000L -> LinkStep.CALLS_HINT
             else -> LinkStep.WAITING
         }
-        if (s.inFlight) return Action.WAIT
+        if (s.inFlight) {
+            lastWake = s.now
+            return Action.WAIT
+        }
 
         // Once the phone has finished trying Wi-Fi, leave room for Android's late socket.
         // Never cycle between transports. Each route is used at most once.
-        if (shared && endedAt >= 0L && s.now - endedAt >= 4_000L && quiet >= 4_000L) {
+        if (shared && endedAt >= 0L) {
+            val grace = TabletLinkPolicy.NEW_HANDOFF_GRACE_MS
+            if (s.now - endedAt < grace || quiet < grace) return Action.WAIT
             return if (s.anotherNetwork) Action.CHANGE_WIFI else Action.END_WIFI
         }
         if (!s.active && !repairedListener && quiet >= 5_000L) {
@@ -79,6 +90,14 @@ internal class LinkRecovery {
             return Action.CHECK_LISTENERS
         }
         if (lastProbe >= 0L && s.now - lastProbe < 5_000L) return Action.WAIT
+        if (s.handsFree && !sawExchange && elapsed < 30_000L) return Action.WAIT
+        // A selected wake already retries the phone several times. A full unsuccessful
+        // wake can take two minutes on a held call profile. Never start the same batch
+        // all over again. Give a late incoming Android Auto socket time to take over.
+        if (!sawExchange && lastWake >= 0L && quiet >= 65_000L &&
+            (lastProbe < 0L || s.now - lastProbe >= 16_000L)) {
+            return if (s.now - lastWake < 6_000L) Action.WAIT else Action.END_BLUETOOTH
+        }
         if (!secondWake && s.active && quiet >= (if (sawExchange) 6_000L else 18_000L)) {
             secondWake = true
             lastProbe = s.now
@@ -100,7 +119,7 @@ internal class LinkRecovery {
 
         fun explain(issue: ConnectionIssue?, wifi: Boolean): String = when (issue) {
             ConnectionIssue.HANDS_FREE_HELD_ELSEWHERE, ConnectionIssue.PHONE_REFUSED_HANDS_FREE ->
-                "El móvil no aceptó el enlace de manos libres de la tablet. Desconecta temporalmente el manos libres del coche o los auriculares del móvil y vuelve a intentarlo."
+                "Se interrumpió el enlace de manos libres. Comprueba en Bluetooth que la tablet sigue vinculada al móvil."
             ConnectionIssue.HANDS_FREE_RECORD_REFUSED ->
                 "Android no pudo abrir el canal de manos libres. Apaga y enciende el Bluetooth de la tablet y vuelve a intentarlo."
             ConnectionIssue.PHONE_HOLDS_STALE_ENDPOINT ->
@@ -108,10 +127,10 @@ internal class LinkRecovery {
             ConnectionIssue.AA_LACKS_PROJECTION_ROLE ->
                 "Revisa Android Auto en el móvil. Comprueba que esté habilitado y permite añadir nuevos coches."
             ConnectionIssue.BLUETOOTH_SENT_NO_DATA ->
-                "El móvil abrió el canal de Android Auto pero no respondió. Desbloquéalo, revisa los avisos de Android Auto y vuelve a intentarlo."
+                "El móvil abrió el canal de Android Auto pero no respondió. Revisa Android Auto en el móvil y vuelve a intentarlo."
             else -> if (wifi)
-                "El móvil recibió la red por Bluetooth, pero la proyección no arrancó. Comprueba el Wi-Fi del móvil y acepta los avisos de Android Auto."
-            else "Android Auto no respondió. «Conectado para llamadas» solo indica manos libres. Desbloquea el móvil y revisa Android Auto → Coches conectados anteriormente."
+                "Se envió la red por Bluetooth, pero la proyección no arrancó. Deja el Wi-Fi activado en el móvil sin elegir una red a mano."
+            else "Android Auto no respondió. En el móvil, abre Ajustes → Android Auto → Coches conectados anteriormente y comprueba que la tablet esté permitida."
         }
     }
 }

@@ -226,6 +226,18 @@ internal class BluetoothPhones(
     fun pick(item: PhoneItem) {
         if (!resumed || !registered || pending != null) return
         if (last?.items?.none { it.address == item.address } != false) return
+        connectOrPair(item)
+    }
+
+    /** Only after the user taps the repair action for the phone whose bond just disappeared. */
+    fun repair(item: PhoneItem) {
+        if (!resumed || !registered || pending != null || item.bonded) return
+        if (item.address != preferred) return
+        visible[item.address] = item
+        connectOrPair(item)
+    }
+
+    private fun connectOrPair(item: PhoneItem) {
         stopSearch()
         try {
             val current = radio.bondedDevices.firstOrNull { it.address == item.address }

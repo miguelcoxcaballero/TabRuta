@@ -43,7 +43,7 @@ def check(apk):
             "La firma no permite actualizar TabRuta 1.0.0")
     tool("zipalign", "-c", "-P", "16", "4", str(apk))
     info = tool("aapt", "dump", "badging", str(apk))
-    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='3' versionName='1.1.1'",
+    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='4' versionName='1.1.2'",
                   "sdkVersion:'30'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
                   "launchable-activity: name='com.andrerinas.openheadunit.main.MainActivity'",
                   "native-code: 'arm64-v8a'"]:
@@ -86,7 +86,7 @@ def check(apk):
         for entry in native:
             require(entry.startswith("lib/arm64-v8a/"), f"ABI inesperada en {entry}")
             check_so(entry, archive.read(entry))
-    print("TabRuta 1.1.1 · Android 11+ · ARM64 · distribución firmada")
+    print("TabRuta 1.1.2 · Android 11+ · ARM64 · distribución firmada")
     print(f"{len(native)} bibliotecas nativas. Segmentos y archivo alineados para 16 KB.")
     print(next(line for line in cert.splitlines() if "certificate SHA-256 digest" in line))
     print(hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name)

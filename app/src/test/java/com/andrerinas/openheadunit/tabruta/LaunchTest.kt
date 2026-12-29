@@ -236,14 +236,60 @@ class LaunchTest {
         }
     }
 
+    @Test @Config(sdk = [36])
+    fun missingBondIsConfirmedAndOnlyTheChosenPhoneCanBeRepaired() = withLauncher { owner, _, settings ->
+        TabletProfile.accept(owner, settings)
+        val permissions = TabletProfile.permissions(owner, settings, Link.WIRELESS)
+        shadowOf(owner.application).grantPermissions(*permissions.toTypedArray())
+        localRadio(owner)
+        val radio = requireNotNull(owner.getSystemService(BluetoothManager::class.java).adapter)
+        val chosen = PhoneItem("7A:03:22:11:AC:04", "Galaxy S24 Ultra", false)
+        val device = radio.getRemoteDevice(chosen.address)
+        shadowOf(device).apply {
+            setName(chosen.name)
+            setType(BluetoothDevice.DEVICE_TYPE_DUAL)
+            setBondState(BluetoothDevice.BOND_NONE)
+            setCreatedBond(true)
+        }
+        shadowOf(radio).setBondedDevices(emptySet())
+        val losses = mutableListOf<Boolean>()
+        val watch = BondWatch(owner, chosen.address) { losses.add(it) }
+        watch.open()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        watch.close()
+        assertEquals(listOf(false), losses)
+        var state = PhoneList(emptyList())
+        val connected = mutableListOf<PhoneItem>()
+        val picker = BluetoothPhones(owner, radio, setOf(chosen.address), chosen.address,
+            { state = it }, { connected.add(it) })
+        try {
+            picker.open()
+            picker.repair(chosen.copy(address = "72:02:62:22:AC:09"))
+            assertNull(state.pairing)
+            picker.repair(chosen)
+            assertEquals(chosen.address, state.pairing)
+            assertTrue(connected.isEmpty())
+            shadowOf(device).setBondState(BluetoothDevice.BOND_BONDED)
+            shadowOf(radio).setBondedDevices(setOf(device))
+            picker.resume()
+            assertEquals(chosen.address, connected.single().address)
+            assertTrue(connected.single().bonded)
+        } finally {
+            picker.close()
+        }
+    }
+
     @Test fun showEachStageOfTheLinkAndRecoverFromCallsOnly() = withLauncher { _, home, _ ->
         var retries = 0
         val pane = WirelessPanel(home, {}, {}, {}, {}, {}, { retries++ }, {}, {}, {}, {})
         val handset = PhoneItem("7A:03:22:11:AC:04", "Galaxy S24 Ultra", true)
         pane.open()
+        val start = android.os.SystemClock.elapsedRealtime()
         val cases = listOf(
             LinkStep.WAITING to "Contactando con",
-            LinkStep.CALLS_HINT to "Conectado para llamadas",
+            LinkStep.CALLS_HINT to "Esperando a Android Auto",
+            LinkStep.HANDS_FREE to "Bluetooth listo",
+            LinkStep.ASSOCIATED to "Wi-Fi confirmado",
             LinkStep.ANSWERED to "Android Auto ha respondido",
             LinkStep.SENDING to "Enviando la red",
             LinkStep.JOINING to "Esperando que",
@@ -251,19 +297,42 @@ class LaunchTest {
             LinkStep.SECURING to "Iniciando Android Auto"
         )
         for ((stage, text) in cases) {
-            pane.progress(LinkState(handset, stage))
+            pane.progress(LinkState(handset, stage,
+                route = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeStrategy.HOTSPOT,
+                startedAt = start))
             settle()
+            val clock = home.all().filterIsInstance<android.widget.Chronometer>().single()
+            assertEquals(start, clock.base)
             val labels = home.all().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
             assertTrue(stage.name, labels.any { it.contains(text) })
             assertTrue(stage.name, labels.none { it == "Teléfono conectado" })
             assertTrue(stage.name, labels.none { it.contains(handset.address) })
-            if (stage == LinkStep.CALLS_HINT || stage == LinkStep.RECOVERING) {
-                if (stage == LinkStep.CALLS_HINT) home.preview("llamadas")
-                home.press("Volver a intentar")
-            } else assertFalse(stage.name, "Volver a intentar" in labels)
+            assertFalse(stage.name, "Volver a intentar" in labels)
+            assertFalse(stage.name, labels.any { "Desbloquea" in it || "Si el coche" in it })
+            assertTrue(stage.name, labels.any { it.startsWith("Red local de la tablet") })
+            if (stage == LinkStep.HANDS_FREE) home.preview("llamadas")
             if (stage == LinkStep.JOINING) home.preview("enlace")
         }
-        assertEquals(2, retries)
+        assertEquals(0, retries)
+    }
+
+    @Test fun pairingLossShowsOneRelevantActionWhileUncertainKeysOpenBluetooth() = withLauncher { _, home, _ ->
+        var actions = 0
+        val pane = WirelessPanel(home, {}, {}, {}, {}, {}, { actions++ }, {}, {}, {}, {})
+        val phone = PhoneItem("7A:03:22:11:AC:04", "Teléfono", false)
+        pane.open()
+        for ((check, title) in listOf(false to "Vincular de nuevo", true to "Abrir Bluetooth")) {
+            pane.progress(LinkState(phone.copy(bonded = check), LinkStep.FAILED,
+                detail = "Revisa la vinculación", checkPairing = check))
+            settle()
+            val labels = home.all().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+            assertEquals(listOf(title), labels.filter {
+                it in setOf("Volver a intentar", "Vincular de nuevo", "Abrir Bluetooth")
+            })
+            assertTrue((if (check) "Vinculado · Cambiar móvil" else "Sin vincular · Cambiar móvil") in labels)
+            home.press(title)
+        }
+        assertEquals(2, actions)
     }
 
     @Test fun failedLinkOffersWorkingRetryAndAssistanceActions() = withLauncher { _, home, _ ->

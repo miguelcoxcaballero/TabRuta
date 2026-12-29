@@ -51,13 +51,13 @@
       </div>
       <div class="appicon"><img width="180" height="180" src="./assets/icon.svg" alt=""></div>
       <dl class="specs">
-        <div><dt>Versión</dt><dd>1.1.1</dd></div>
+        <div><dt>Versión</dt><dd>1.1.2</dd></div>
         <div><dt>Tamaño</dt><dd id="size">22,5 MB</dd></div>
         <div><dt>Requiere</dt><dd>Android 11+</dd></div>
         <div><dt>Arquitectura</dt><dd>ARM64</dd></div>
       </dl>
       <div class="actions">
-        <a class="primary" id="apk" href="https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.1/TabRuta-1.1.1.apk"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK</a>
+        <a class="primary" id="apk" href="https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.2/TabRuta-1.1.2.apk"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK</a>
         <a class="text-button" href="#guia">Cómo conectar <svg aria-hidden="true"><use href="#i-arrow_forward"/></svg></a>
       </div>
       <p class="note">Instálala en la tablet. Si ya usas TabRuta, pulsa Actualizar.</p>
@@ -134,7 +134,7 @@
       <ol>
         <li><h3>Abre Bluetooth en el móvil</h3><p>Activa el Wi-Fi y el Bluetooth de ambos equipos. Deja abierto <strong>Ajustes → Conexiones → Bluetooth</strong> en el móvil para que la tablet pueda encontrarlo.</p></li>
         <li><h3>Elige tu móvil en la tablet</h3><p>En TabRuta, pulsa <strong>Sin cables</strong>. Permite la ubicación precisa y, desde Android 12, los dispositivos cercanos. Toca tu móvil y confirma el código en las dos pantallas.</p></li>
-        <li><h3>Acepta Android Auto</h3><p>Mantén el teléfono desbloqueado. TabRuta prepara el enlace Wi-Fi y prueba otra red local si la primera falla. Acepta los avisos de Android Auto en el móvil. Una vez que veas el mapa, deja el receptor activo para que intente reconectar al volver.</p></li>
+        <li><h3>Deja que se conecte</h3><p>Android Auto se une a la red de la tablet automáticamente. Mantén el Wi-Fi encendido. Si el móvil pide permiso, acéptalo. Tras ver el mapa, deja el receptor activo para que pueda reconectar al volver.</p></li>
       </ol>
     </div>
 
@@ -146,12 +146,13 @@
         <details><summary>¿Cómo instalo y verifico la APK?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
           <p>Descarga la APK en la tablet. Si se queda al 100 %, abre la página de la versión en Chrome o Samsung Internet. En Mis archivos, ábrela y toca <strong>Actualizar</strong> si ya tienes TabRuta. Así conservas tus preferencias y las vinculaciones de Android.</p>
           <p>Si Android lo solicita, permite instalar desde Mis archivos. Puedes retirar el permiso después. Respeta las advertencias de seguridad de tu dispositivo.</p>
-          <p>Comprueba que el paquete es <code>io.github.miguelcoxcaballero.tabruta</code>. El archivo y su huella están en <a href="https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.1">GitHub Releases</a>.</p>
-          <div class="integrity"><span>SHA-256 de la APK</span><code id="digest">0dff9b06ad71920d9e6d705a25526203497e159acbccca4d8228515223478fba</code><button type="button" id="copy" hidden>Copiar huella</button></div>
+          <p>Comprueba que el paquete es <code>io.github.miguelcoxcaballero.tabruta</code>. El archivo y su huella están en <a href="https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.2">GitHub Releases</a>.</p>
+          <div class="integrity"><span>SHA-256 de la APK</span><code id="digest">0013ab184b4495a05db372bdc0085a0c78c4b2eb777359847ae6080d12f3f3ea</code><button type="button" id="copy" hidden>Copiar huella</button></div>
         </details>
         <details><summary>¿Por qué solo pone «Conectado para llamadas»?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
           <p>Ese mensaje confirma el manos libres. Para proyectar, Android Auto tiene que responder por Bluetooth y unirse a la red Wi-Fi de la tablet. Abre <strong>Sin cables</strong> para ver en qué paso está.</p>
-          <p>Si sigue esperando, desbloquea el móvil y revisa Android Auto. Si el coche ya tiene conectado el manos libres del móvil, desconéctalo un momento y pulsa <strong>Volver a intentar</strong>. Espera a que termine el paso de Wi-Fi.</p>
+          <p>Si el móvil indica que se está conectando, puede que no aparezca ningún aviso. Mantén el Wi-Fi activo sin elegir la red a mano. Tanto la red local de la tablet como Wi-Fi Direct permiten proyectar.</p>
+          <p>Si falla, sigue la indicación de la tablet. Verás <strong>Vincular de nuevo</strong> si Android confirma que se perdió el emparejamiento. Puedes consultar los tiempos de cada paso en <strong>Ayuda → Diagnóstico y permisos</strong>.</p>
           <p>Tras una proyección correcta, la app puede recuperar el enlace al abrirla o al volver a encender las radios. <strong>Pausar Wi-Fi</strong> detiene esa espera.</p>
         </details>
         <details><summary>¿Qué tablets pueden instalarla?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
@@ -177,6 +178,7 @@
         <details><summary>¿Cómo recibo las próximas versiones?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
           <p>Desde la 1.1.0, Inhouse Services Updater comprueba las novedades de GitHub al abrir TabRuta sin una proyección en curso. Tú decides si descargas el archivo e inicias la instalación. Android te pide confirmación.</p>
           <p>En <strong>Ayuda → Actualizaciones</strong> puedes comprobarlo y elegir el canal. B es el canal inicial de versiones revisadas. A incluye también las de desarrollo y requiere aceptar el aviso. Si eliges <strong>Later</strong>, se aplaza el aviso automático 14 días. Puedes buscar versiones manualmente en cualquier momento.</p>
+          <p>Si la pantalla queda en blanco en Android 11, actualiza Android System WebView en Google Play o usa la APK de GitHub Releases.</p>
         </details>
         <details><summary>¿Qué permisos tengo que aceptar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
           <p>Para el cable, autoriza el acceso USB al móvil. Para conectarte sin cables, permite los dispositivos cercanos desde Android 12. Android puede exigir que actives la ubicación y el acceso preciso para identificar la red Wi-Fi. El asistente de conexión no lee coordenadas GPS.</p>

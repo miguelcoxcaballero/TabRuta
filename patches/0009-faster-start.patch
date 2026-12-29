@@ -1,0 +1,389 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/NativeAaHandshakeManager.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/NativeAaHandshakeManager.kt
+@@ -25,4 +25,6 @@
+ 
+ import com.andrerinas.openheadunit.connection.wifi.direct.WifiBandCapability
++import com.andrerinas.openheadunit.tabruta.TabletLinkPolicy
++import com.andrerinas.openheadunit.tabruta.TabletRadioSignals
+ import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.suding.SudingAaCarrier
+ import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.suding.SudingPolicy
+@@ -267,6 +269,26 @@
+     // Lit from the phone's request for credentials until its join is over. See JoinScreenWakePolicy.
+     private val joinScreenWake = JoinScreenWake(context)
+-    private var aaServerSocket: BluetoothServerSocket? = null
+-    private var hfpServerSocket: BluetoothServerSocket? = null
++    @Volatile private var aaServerSocket: BluetoothServerSocket? = null
++    @Volatile private var hfpServerSocket: BluetoothServerSocket? = null
++    private val incomingHfp = java.util.concurrent.ConcurrentHashMap.newKeySet<BluetoothSocket>()
++    internal val tabletSignals = TabletRadioSignals()
++
++    private fun releaseIncomingHfp() {
++        for (socket in incomingHfp) {
++            if (incomingHfp.remove(socket)) runCatching { socket.close() }
++        }
++    }
++
++    private suspend fun awaitTabletRecords(): Boolean {
++        var elapsed = 0L
++        while (isActive() && elapsed < POKE_READY_WAIT_MS &&
++            (aaServerSocket == null || (standingInForHfp && hfpServerSocket == null))) {
++            delay(POKE_READY_POLL_MS)
++            elapsed += POKE_READY_POLL_MS
++        }
++        // Some ROMs refuse the optional HFP record. The projection record is essential.
++        return isActive() && aaServerSocket != null && !commManager.isBusy &&
++            !isHandshakeInFlight() && !isHandoffSettling()
++    }
+ 
+     // Whether this app is standing in for a radio with no hands-free stack of its own. Answered
+@@ -699,5 +721,5 @@
+      * Targets a specific driver device, ending the prompt window and waking only that device.
+      */
+-    fun selectDriver(mac: String, explicit: Boolean, fromPlan: Boolean = false) {
++    fun selectDriver(mac: String, explicit: Boolean, fromPlan: Boolean = false, prepareInParallel: Boolean = false) {
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+             (moduleCarrier as? HctWppOwner.Client)?.let { carrier ->
+@@ -721,5 +743,5 @@
+         }
+         commitDriverSelection(mac, explicit, fromPlan)
+-        manualPoke(mac)
++        manualPoke(mac, prepareInParallel)
+     }
+ 
+@@ -1123,4 +1145,5 @@
+      *  that's about to be torn down. */
+     fun invalidateCredentials() {
++        tabletSignals.invalidateNetwork()
+         credentialStore.withdraw()
+         // Said before every teardown of our network, which renumbers its phones.
+@@ -1177,5 +1200,7 @@
+      */
+     fun isHandoffSettling(): Boolean =
+-        NativeHandoffPolicy.isSettling(handoffSettlingSince, SystemClock.elapsedRealtime())
++        NativeHandoffPolicy.isSettling(handoffSettlingSince, SystemClock.elapsedRealtime()) ||
++            tabletSignals.tcpRecently(SystemClock.elapsedRealtime()) ||
++            tabletSignals.joinedRecently(SystemClock.elapsedRealtime())
+ 
+     /**
+@@ -1475,9 +1500,7 @@
+         AppLog.i("NativeAA: Starting Bluetooth Handshake Servers (primary radio [$localRadioName])...")
+ 
+-        // Start AA RFCOMM Server
++        // Register Android Auto before exposing the calls profile. Both use dynamically
++        // assigned channels. A phone may start looking for the AA service as soon as HFP is up.
+         launchAaAcceptLoop(adapter, localRadioName)
+-
+-        // Start HFP RFCOMM Server (Required by some phones to detect HU)
+-        launchHfpServer(adapter, localRadioName)
+ 
+         // Some head units have two Bluetooth radios (e.g. "K706" and "CAR8032"). The phone may
+@@ -1510,7 +1533,14 @@
+             hfpServerSocket = server
+             try {
+-                while (isRunning && isActive) {
++                if (!isRunning || aaListenersClosedForSession || !isActive) return@launch
++                while (isRunning && isActive && !aaListenersClosedForSession) {
+                     val socket = server.accept()
+                     if (socket != null) {
++                        incomingHfp.add(socket)
++                        if (!isRunning || aaListenersClosedForSession || hfpServerSocket !== server) {
++                            incomingHfp.remove(socket)
++                            socket.close()
++                            break
++                        }
+                         logHfpAccept(socket, radioName)
+                         scope.launch(Dispatchers.IO + CoroutineName("NativeAa-HfpResponder-${socket.remoteDevice.address}")) {
+@@ -1533,4 +1563,7 @@
+                     AppLog.d("NativeAA: HFP Server socket closed cleanly.")
+                 }
++            } finally {
++                if (hfpServerSocket === server) hfpServerSocket = null
++                runCatching { server.close() }
+             }
+         }
+@@ -1560,6 +1593,15 @@
+             try {
+                 val server = listenOnAaUuid(adapter)
++                if (!isRunning || !isActive || aaListenersClosedForSession) {
++                    server.close()
++                    return@launch
++                }
+                 if (serviceName == null) {
++                    if (hfpServerSocket == null) launchHfpServer(adapter, radioName)
+                     aaServerSocket = server
++                    if (!isRunning || aaListenersClosedForSession) {
++                        server.close()
++                        return@launch
++                    }
+                     AppLog.i("NativeAA: ACTIVELY LISTENING on Android Auto UUID ($AA_UUID) on radio [$radioName]... Waiting for phone to connect back!")
+                     // A stood-down wake has nothing to show: the pill would claim an attempt that
+@@ -1753,4 +1795,5 @@
+      */
+     fun noteSessionEnded(wakePhone: Boolean) {
++        tabletSignals.invalidateNetwork()
+         wakeStoodDown = !wakePhone
+         sessionEndedAt = SystemClock.elapsedRealtime()
+@@ -1854,5 +1897,4 @@
+         AppLog.i("NativeAA: reopening the Android Auto listeners for the phone's return.")
+         launchAaAcceptLoop(adapter, localRadioName)
+-        if (hfpServerSocket == null) launchHfpServer(adapter, localRadioName)
+         secondaryRadioHandles().forEach {
+             val radioName = try { it.adapter.name ?: "?" } catch (e: Exception) { "?" }
+@@ -1908,4 +1950,6 @@
+         aaListenersClosedForSession = true
+         try { aaServerSocket?.close() } catch (e: Exception) {}
++        aaServerSocket = null
++        releaseIncomingHfp()
+         hfpServerSocket?.let {
+             AppLog.i("NativeAA: session is live, so the stand-in hands-free record is withdrawn until it ends.")
+@@ -2030,4 +2074,5 @@
+         onStage: ((HfpSlcInitiator.Stage) -> Unit)? = null
+     ) = withContext(Dispatchers.IO) {
++        val linkToken = Any()
+         try {
+             val input = socket.inputStream
+@@ -2072,4 +2117,8 @@
+ 
+                         if (step.establishedNow && keepAlive == null) {
++                            if (settings.nativeOnlyListedPhones &&
++                                settings.nativePhonesList.singleOrNull().equals(socket.remoteDevice.address, true)) {
++                                tabletSignals.connected(linkToken, SystemClock.elapsedRealtime())
++                            }
+                             // Warning, not info: this is the moment the cost lands, and a reporter
+                             // whose calls stop being heard needs it in a log exported at the
+@@ -2106,5 +2155,7 @@
+             AppLog.d("NativeAA: HFP responder error ($label): ${e.message}")
+         } finally {
++            tabletSignals.disconnected(linkToken)
+             if (closeWhenDone) {
++                incomingHfp.remove(socket)
+                 closePhoneSocket(socket)
+                 AppLog.i("NativeAA: HFP socket for ${socket.remoteDevice.address} closed.")
+@@ -2634,4 +2685,5 @@
+         // that stale Android-radio job compete with the manufacturer's HFP/AA connection.
+         if (usesHctCarrier()) return BluetoothWakePolicy.WakeOutcome.STOOD_DOWN
++        if (moduleCarrier == null && !awaitTabletRecords()) return BluetoothWakePolicy.WakeOutcome.STOOD_DOWN
+         // A poke that connects takes the phone's single hands-free slot, and this unit's own client
+         // is dropped to make room. The link reads are adapter-wide, so the policy is told which role
+@@ -2888,5 +2940,18 @@
+                 delay(probeMs)
+                 linkAfterProbe = BluetoothWakePolicy.TargetLink.of(BluetoothHelper.deviceConnectionState(device))
+-                if (!HandsFreeRefusalPolicy.refused(reached.get(), linkAfterProbe)) delay(holdMs - probeMs)
++                if (!HandsFreeRefusalPolicy.refused(reached.get(), linkAfterProbe)) {
++                    // A live SLC keeps its entire normal hold. If the reader has already
++                    // ended, do not spend the rest of the 20 seconds on a dead link.
++                    withTimeoutOrNull(holdMs - probeMs) { slc.join() }
++                }
++                val heldUntil = SystemClock.elapsedRealtime()
++                while (TabletLinkPolicy.keepHandsFree(
++                    established = reached.get() == HfpSlcInitiator.Stage.ESTABLISHED,
++                    samePick = settings.nativeOnlyListedPhones &&
++                        settings.nativePhonesList.singleOrNull().equals(device.address, true),
++                    open = isRunning && slc.isActive && socket.isConnected && !commManager.isBusy,
++                    handshaking = isHandshakeInFlight(),
++                    extraMs = SystemClock.elapsedRealtime() - heldUntil
++                )) delay(200L)
+             } finally {
+                 slc.cancel()
+@@ -3370,5 +3435,5 @@
+      * Start a manual poke (wakeup) for a specific Bluetooth device.
+      */
+-    fun manualPoke(address: String) {
++    fun manualPoke(address: String, prepareInParallel: Boolean = false) {
+         if (enablingAndroidBluetooth) {
+             pendingSelectionTargetMac = address
+@@ -3429,5 +3494,5 @@
+                 try {
+                     // Pre-flight: Ensure WiFi credentials (SSID/IP) are ready before connecting RFCOMM to phone.
+-                    if (credentials == null) {
++                    if (credentials == null && !prepareInParallel) {
+                         AppLog.i("NativeAA: WiFi credentials not ready before manual poke. Requesting WiFi refresh...")
+                         launcher.triggerWifiDirectRefresh()
+@@ -3490,5 +3555,7 @@
+                         // Read before the round: a handshake or a new pick that clears it meanwhile wins.
+                         val roundStamp = refusingPick.stamp
++                        val dialAt = SystemClock.elapsedRealtime()
+                         outcome = pokeDevice(device, holdMs = 20000)
++                        val extraMs = SystemClock.elapsedRealtime() - dialAt - 20_000L
+                         if (firstRefusalAt == 0L && lastPokeRefusedMac.equals(device.address, ignoreCase = true)) {
+                             firstRefusalAt = SystemClock.elapsedRealtime()
+@@ -3546,5 +3613,9 @@
+                         }
+                         if (keepWaking()) {
+-                            val gap = HandsFreeRefusalPolicy.gapMs(firstRefusalAt, SystemClock.elapsedRealtime(), POKE_RETRY_GAP_MS)
++                            val gap = TabletLinkPolicy.retryGap(
++                                HandsFreeRefusalPolicy.gapMs(firstRefusalAt, SystemClock.elapsedRealtime(), POKE_RETRY_GAP_MS),
++                                outcome, roundsDialled, explicitPick && !fromPlan,
++                                firstRefusalAt != 0L, extraMs
++                            )
+                             // Only when that ask will happen: the window can close during the gap.
+                             if (HandsFreeRefusalPolicy.keepsAsking(firstRefusalAt, SystemClock.elapsedRealtime() + gap)) {
+@@ -4084,4 +4155,5 @@
+         everAcceptedAaConnection = true
+         acceptedAaConnectionThisArming = true
++        tabletSignals.answered(SystemClock.elapsedRealtime())
+         // The verdict's re-measure clock is about armings that never connected; this one did.
+         settings.nativeAaWakeArmingsWithoutSession = 0
+@@ -4150,5 +4222,5 @@
+         // The bound in force for this exchange; null keeps the SETTLING rules on every other transport.
+         val joinedBoundMs = if (transport == NativeStrategy.HOTSPOT) {
+-            NativeHandoffPolicy.joinedWaitMs(joinsFor(link.peerAddress), null)
++            TabletLinkPolicy.joinedWait(NativeHandoffPolicy.joinedWaitMs(joinsFor(link.peerAddress), null), verified = true)
+         } else {
+             null
+@@ -4355,4 +4427,5 @@
+                             handshakeStartedAt = 0L
+                             handoffSettlingSince = SystemClock.elapsedRealtime()
++                            tabletSignals.sent(handoffSettlingSince)
+                             // Nothing left for the poke to wake, and it holds an RFCOMM channel on
+                             // the radio the phone is about to associate over — Bluetooth work
+@@ -4377,4 +4450,5 @@
+                     }
+                     WppAction.AwaitSession -> {
++                        ifOwner(link) { tabletSignals.joined(SystemClock.elapsedRealtime()) }
+                         AppLog.i("NativeAA: the phone is on our network; waiting up to ${(joinedBoundMs ?: 0L) / 1000}s for its session.")
+                         // Re-stamped so the poke stays off the radio for the whole bound, as ExtendSettle does.
+@@ -4557,5 +4631,5 @@
+                 }
+                 val limit = if (session.stage == WppStage.JOINED) {
+-                    NativeHandoffPolicy.joinedWaitMs(joinsFor(link.peerAddress), joinedClosedAfterMs)
++                    TabletLinkPolicy.joinedWait(NativeHandoffPolicy.joinedWaitMs(joinsFor(link.peerAddress), joinedClosedAfterMs), verified = true)
+                 } else {
+                     session.currentStageTimeoutMs() ?: return
+@@ -4566,5 +4640,5 @@
+                     val joinsBefore = joinsFor(link.peerAddress)
+                     ifOwner(link) { joinsWithoutSession[link.peerAddress.orEmpty().uppercase()] = joinsBefore + 1 }
+-                    AppLog.w(NativeHandoffPolicy.joinedTimeoutLine(joinsBefore, joinsFor(link.peerAddress), joinedClosedAfterMs))
++                    AppLog.w("NativeAA: confirmed Wi-Fi join, still no session after ${limit / 1000}s. Rechecking the same phone.")
+                     if (NativeHandoffPolicy.fastWakesLeft(joinsBefore)) phoneOnOurNetwork = true
+                     feed(WppEvent.SettleTimeout)
+@@ -5000,9 +5074,5 @@
+         // Resolved once: the endpoint below and the channel list further down describe the same
+         // group, and an endpoint is only advertised for a channel the phone can match.
+-        val sessionChannel = WppSessionChannelPolicy.resolve(
+-            groupFrequencyMhz = WifiBandCapability.sessionFrequencyMhz(),
+-            stationFrequencyMhz = WifiBandCapability.stationFrequencyMhz(context),
+-            associated = WifiBandCapability.stationAssociated(context),
+-        )
++        val sessionChannel = TabletLinkPolicy.channel(launcher.tabletFrequencyMhz())
+         val decision = WppEndpointPolicy.decide(
+             transport,
+@@ -5135,5 +5205,9 @@
+                 return verdict != NativeDriverSelectionPolicy.Admission.HOLD
+             }
+-        })
++
++            override fun onTabletExchange() {
++                if (wppTcpServer != null && isRunning) tabletSignals.tcp(SystemClock.elapsedRealtime())
++            }
++        }, resolveChannel = { TabletLinkPolicy.channel(launcher.tabletFrequencyMhz()) })
+         wppTcpServer = server
+         server.start()
+@@ -5252,4 +5326,5 @@
+      */
+     fun onSessionEstablished() {
++        tabletSignals.invalidateNetwork()
+         // A phone is projecting, so the switch is over and the choice has been honoured. Left
+         // standing, the stamps would refuse the next session's phone on the way in.
+@@ -5274,4 +5349,5 @@
+ 
+     fun stop() {
++        tabletSignals.invalidateNetwork()
+         // Cancel the wake first, then close its socket, so the aborted connect() reads as a cancel.
+         pokeJob?.cancel()
+@@ -5282,4 +5358,5 @@
+         isRunning = false
+         notStartedReason = "the wireless mode was stopped"
++        releaseIncomingHfp()
+         measuringDaemon = false
+         measureGeneration++
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/WppTcpServer.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/WppTcpServer.kt
+@@ -67,4 +67,7 @@
+     /** What the server needs from its owner, so it does not have to reach into the manager. */
+     interface Callbacks {
++        /** An admitted phone has reached the receiver over Wi-Fi. */
++        fun onTabletExchange() {}
++
+         /** This head unit's credentials, or null while they are still resolving. */
+         fun credentials(): NativeNetworkCredentials?
+@@ -523,4 +526,5 @@
+                     AppLog.i("WppTcpServer: [TX] WifiStartRequest (Type 1) -> ${endpoint.first}:${endpoint.second}")
+                     send(output, WppMessages.startRequest(endpoint.first, endpoint.second).toByteArray(), WppMessageType.START_REQUEST)
++                    callbacks.onTabletExchange()
+                 }
+                 WppAction.SendInfoResponse -> {
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/WifiLauncherNative.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/WifiLauncherNative.kt
+@@ -173,7 +173,7 @@
+             handshakeManager?.start()
+ 
+-            // Wait for this network generation's own address before asking the
+-            // phone to connect. The validated callback performs the one wake.
++            // A known phone may start Bluetooth early. Only verified network data can be sent.
+             com.andrerinas.openheadunit.tabruta.WirelessSession.observeReturn(this)
++            com.andrerinas.openheadunit.tabruta.WirelessSession.warmUp(this)
+         }
+     }
+@@ -351,4 +351,8 @@
+     }
+ 
++    internal fun tabletFrequencyMhz(): Int = if (strategy == NativeStrategy.HOTSPOT)
++        softApCredentialsProvider?.localFrequencyMhz() ?: 0
++    else com.andrerinas.openheadunit.connection.wifi.direct.WifiBandCapability.sessionFrequencyMhz()
++
+     private fun setupSoftAp() {
+         softApIdentityAssessedKey = null
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/SoftApCredentialsProvider.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/SoftApCredentialsProvider.kt
+@@ -589,4 +589,7 @@
+     fun hasLiveLocalHotspot(): Boolean = run.reservation != null && heldCredentials != null
+ 
++    internal fun localFrequencyMhz(): Int =
++        if (isLocal && hasLiveLocalHotspot()) run.liveFrequencyMhz else 0
++
+     /** A start has been asked for and has not published or failed yet. */
+     fun isLocalStartInFlight(): Boolean = run.startInFlight
+@@ -831,4 +834,5 @@
+                 if (it) {
+                     run.bandMask = started.bandMask
++                    if (run.liveFrequencyMhz == 0) run.liveFrequencyMhz = started.configuredFrequencyMhz
+                     live = run.liveFrequencyMhz
+                     WifiBandCapability.reportLocalHotspotNarrow(LocalHotspotPolicy.capsVideo(band, live))
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/LocalOnlyHotspotHost.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/LocalOnlyHotspotHost.kt
+@@ -33,4 +33,5 @@
+             /** The band bits the reservation asked for, 0 when none could be read. */
+             val bandMask: Int = 0,
++            val configuredFrequencyMhz: Int = 0,
+         ) : Event()
+         data class Failed(val reason: Int) : Event()
+@@ -165,5 +166,5 @@
+             return Event.Started(
+                 LocalHotspotPolicy.cleanSsid(ssid), config.passphrase, config.securityType, config.bssid?.toString(),
+-                bandMask(config),
++                bandMask(config), configuredFrequency(config),
+             )
+         }
+@@ -200,4 +201,21 @@
+     }
+ 
++    // A band mask, multiple radios or auto-channel (0) are not a frequency.
++    @RequiresApi(Build.VERSION_CODES.R)
++    private fun configuredFrequency(config: SoftApConfiguration): Int {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return 0
++        return try {
++            val channels = config.channels
++            if (channels.size() != 1 || channels.valueAt(0) <= 0) return 0
++            val band = when (channels.keyAt(0)) {
++                SoftApConfiguration.BAND_2GHZ -> android.net.wifi.ScanResult.WIFI_BAND_24_GHZ
++                SoftApConfiguration.BAND_5GHZ -> android.net.wifi.ScanResult.WIFI_BAND_5_GHZ
++                else -> return 0
++            }
++            android.net.wifi.ScanResult.convertChannelToFrequencyMhzIfSupported(channels.valueAt(0), band)
++                .takeIf(WppChannelListPolicy::isRealChannel) ?: 0
++        } catch (_: RuntimeException) { 0 }
++    }
++
+     companion object {
+         /** The one ledger of this process: a launcher swap does not reset it. */

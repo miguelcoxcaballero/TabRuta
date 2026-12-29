@@ -33,6 +33,11 @@ de distribución pueden recibir la dirección IP y las cabeceras habituales
 de red. El canal, las preferencias y los aplazamientos se guardan en la app.
 El contador de vídeo es local y no transmite mediciones al exterior.
 
+**Último enlace** muestra el tiempo transcurrido hasta cada fase, el tipo de
+red, su frecuencia cuando está disponible y los cambios de red. Este resumen
+se conserva solo en la memoria del proceso. No incluye nombres de dispositivos,
+direcciones Bluetooth ni nombres o claves de redes.
+
 La aplicación conserva preferencias y datos de emparejamiento en el almacenamiento
 privado de Android. Entre ellos puede haber identificadores Bluetooth, redes locales
 y parámetros de Wi-Fi Direct. Los registros técnicos podrían contener nombres de

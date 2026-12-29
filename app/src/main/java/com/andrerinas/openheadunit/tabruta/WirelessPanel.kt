@@ -3,6 +3,7 @@ package com.andrerinas.openheadunit.tabruta
 import android.content.res.ColorStateList
 import android.view.Gravity
 import android.view.View
+import android.widget.Chronometer
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import com.andrerinas.openheadunit.R
@@ -132,9 +133,11 @@ internal class WirelessPanel(
             LinkStep.SWITCHING -> "Probando otra red local para conectar con $label…"
             LinkStep.WAITING -> "Contactando con $label por Bluetooth…"
             LinkStep.CALLS_HINT -> "Esperando a Android Auto en $label…"
+            LinkStep.HANDS_FREE -> "Bluetooth listo. Esperando a Android Auto en $label…"
             LinkStep.ANSWERED -> "Android Auto ha respondido por Bluetooth."
             LinkStep.SENDING -> "Enviando la red de la tablet a $label…"
             LinkStep.JOINING -> "Esperando que $label se conecte por Wi-Fi…"
+            LinkStep.ASSOCIATED -> "Wi-Fi confirmado. Preparando la proyección…"
             LinkStep.RECOVERING -> "Retomando la conexión con $label…"
             LinkStep.SECURING -> "Wi-Fi conectado. Iniciando Android Auto…"
             LinkStep.ASSISTING -> "Abre esta misma versión de TabRuta en el móvil. Pulsa «Ayudar a mi tablet» y elige esta tablet."
@@ -142,9 +145,14 @@ internal class WirelessPanel(
             LinkStep.IDLE -> return@with
         }, !failure)
         content.addView(section("Tu móvil"), lp())
-        group(listOf(action(R.drawable.ruta_bluetooth, label, "Vinculado · Cambiar móvil", chooseAgain)))
+        group(listOf(action(R.drawable.ruta_bluetooth, label,
+            if (phone.bonded) "Vinculado · Cambiar móvil" else "Sin vincular · Cambiar móvil", chooseAgain)))
         if (failure) {
-            addButton("Volver a intentar", R.drawable.ruta_play_arrow, retry)
+            addButton(when {
+                p.checkPairing -> "Abrir Bluetooth"
+                phone.bonded -> "Volver a intentar"
+                else -> "Vincular de nuevo"
+            }, R.drawable.ruta_play_arrow, retry)
             content.addView(section("Otras formas de conectar"), lp())
             group(buildList {
                 if (p.offerAssist) add(action(R.drawable.ruta_devices, "Completar desde el móvil",
@@ -156,20 +164,43 @@ internal class WirelessPanel(
         } else if (waiting) {
             content.addView(note("Comprueba que en el móvil aparece «${p.detail}». Solo se compartirá la dirección de esta red por Bluetooth."), lp())
         } else {
-            content.addView(section("Conexión"), lp())
+            val phase = when (p.step) {
+                LinkStep.CHECKING, LinkStep.STARTING, LinkStep.SWITCHING -> "Preparando la red"
+                LinkStep.WAITING, LinkStep.CALLS_HINT, LinkStep.HANDS_FREE, LinkStep.ANSWERED -> "Enlace Bluetooth"
+                LinkStep.SENDING, LinkStep.JOINING -> "Conexión Wi-Fi"
+                LinkStep.ASSOCIATED, LinkStep.SECURING -> "Inicio de la proyección"
+                else -> "Reconexión"
+            }
+            val heading = section(phase)
+            val progressRow = row().apply {
+                addView(heading, lp(0, WRAP, 1f))
+                if (p.startedAt >= 0L) {
+                    // This clock spans both transports and survives activity recreation.
+                    // Android only ticks a visible, attached Chronometer.
+                    addView(Chronometer(ctx).apply {
+                        base = p.startedAt
+                        typeface = heading.typeface
+                        textSize = 15f
+                        setTextColor(secondary)
+                        setPadding(dp(12), dp(16), 0, dp(8))
+                        start()
+                    }, lp(WRAP))
+                }
+            }
+            content.addView(progressRow, lp())
             val network = if (p.route == NativeStrategy.HOTSPOT) "Red local de la tablet" else "Wi-Fi Direct"
             val hint = when (p.step) {
-                LinkStep.CALLS_HINT -> "«Conectado para llamadas» solo indica manos libres. Desbloquea el móvil y acepta Android Auto. Si el coche ocupa el manos libres, prueba a desconectarlo del móvil un momento."
-                LinkStep.WAITING -> "La red está preparada. Desbloquea el móvil y acepta el aviso de Android Auto."
-                LinkStep.ANSWERED, LinkStep.SENDING -> "Bluetooth listo. Mantén el Wi-Fi activado y acepta cualquier aviso en el móvil."
-                LinkStep.JOINING -> "Android Auto ya recibió la red. Espera sin cambiar de Wi-Fi."
-                LinkStep.RECOVERING -> "Se conserva la vinculación Bluetooth. No hace falta borrar el teléfono."
+                LinkStep.CALLS_HINT, LinkStep.HANDS_FREE ->
+                    "Si el móvil indica que se está conectando, deja que termine. Puede que no aparezca ningún aviso."
+                LinkStep.WAITING -> "Android Auto elegirá la red automáticamente. Deja el Wi-Fi activado en el móvil."
+                LinkStep.ANSWERED, LinkStep.SENDING -> "Mantén el Wi-Fi activado. Solo tienes que aceptar si el móvil te pide permiso."
+                LinkStep.JOINING -> "La tablet ha enviado la red. Android Auto se conecta sin que elijas el Wi-Fi a mano."
+                LinkStep.ASSOCIATED -> "El móvil ya está en la red de la tablet."
+                LinkStep.RECOVERING -> "TabRuta lo intenta de nuevo automáticamente. Mantén el Wi-Fi y el Bluetooth activados."
                 LinkStep.SECURING -> "La tablet espera el inicio de la proyección."
                 else -> "Mantén el Wi-Fi y el Bluetooth activados en los dos dispositivos."
             }
             content.addView(note("$network · $hint"), lp())
-            if (p.step == LinkStep.CALLS_HINT || p.step == LinkStep.RECOVERING)
-                addButton("Volver a intentar", R.drawable.ruta_play_arrow, retry)
         }
         addButton(if (failure || p.step == LinkStep.SECURING) "Volver" else "Cancelar", R.drawable.ruta_pause, close)
     }

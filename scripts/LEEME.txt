@@ -1,11 +1,14 @@
-TabRuta 1.1.1 para tu Galaxy Tab S8
+TabRuta 1.1.2 para tu Galaxy Tab S8
 ===================================
 
-Para probar en la tablet basta con TabRuta-1.1.1.apk. Elige Por USB y usa
+Para probar en la tablet basta con TabRuta-1.1.2.apk. Elige Por USB y usa
 un cable USB-C de datos con la tablet como host. El teléfono debe tener
 Android Auto y estar desbloqueado. Para Sin cables, activa primero Bluetooth
-y Wi-Fi en los dos equipos. Deja abierto Bluetooth en el móvil, pulsa Sin
-cables y toca el móvil desde la tablet. Configúralos con el vehículo parado.
+y Wi-Fi en los dos equipos. Pulsa Sin cables y elige tu móvil. Solo para
+buscarlo la primera vez, deja abiertos sus ajustes de Bluetooth. Confirma el
+código si aparece. No elijas una red Wi-Fi a mano. Si el móvil indica que se
+está conectando, deja que termine. Configúralos con el vehículo parado.
+En Ayuda → Diagnóstico y permisos verás los tiempos del último intento.
 
 Si ya tienes TabRuta, elige Actualizar. No hace falta desinstalar.
 Pantalla ofrece 1080p y 720p a 60 fps, sujetos a la negociación. Activa
@@ -19,7 +22,7 @@ de Android no acredita que el móvil esté proyectando.
 La proyección completa queda pendiente de prueba con la Tab S8 y tu móvil.
 Los códecs, asistentes, llamadas y aplicaciones dependen de los equipos.
 La guía, los ajustes de privacidad, las pruebas y las licencias se encuentran
-en TabRuta-fuentes-1.1.1.zip. SHA256SUMS.txt permite comprobar los archivos.
+en TabRuta-fuentes-1.1.2.zip. SHA256SUMS.txt permite comprobar los archivos.
 
 PUBLICAR EN LA CUENTA miguelcoxcaballero
 
@@ -51,7 +54,7 @@ direcciones confirmadas. La activación de Pages puede tardar varios minutos.
 
 El script crea el repositorio público miguelcoxcaballero/TabRuta si no existe,
 sube la rama main y publica la APK, las fuentes y las huellas en la versión
-v1.1.1. Sirve docs desde main en GitHub Pages. Admite un repositorio vacío,
+v1.1.2. Sirve docs desde main en GitHub Pages. Admite un repositorio vacío,
 la revisión anterior exacta o la misma entrega, con o sin el catálogo A
 correspondiente. No hace un push forzado. Si el destino
 ya contiene otro proyecto, se detiene. Puedes repetir el comando tras una

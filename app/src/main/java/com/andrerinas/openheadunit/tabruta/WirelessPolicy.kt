@@ -7,8 +7,8 @@ import com.andrerinas.openheadunit.utils.ConnectionIssue
 import java.security.SecureRandom
 
 internal enum class LinkStep {
-    IDLE, STARTING, CHECKING, SWITCHING, WAITING, CALLS_HINT, ANSWERED, SENDING,
-    JOINING, RECOVERING, SECURING, ASSISTING, FAILED
+    IDLE, STARTING, CHECKING, SWITCHING, WAITING, CALLS_HINT, HANDS_FREE, ANSWERED, SENDING,
+    JOINING, ASSOCIATED, RECOVERING, SECURING, ASSISTING, FAILED
 }
 
 internal data class LinkState(
@@ -16,7 +16,9 @@ internal data class LinkState(
     val step: LinkStep = LinkStep.IDLE,
     val route: NativeStrategy = NativeStrategy.WIFI_DIRECT,
     val detail: String = "",
-    val offerAssist: Boolean = false
+    val offerAssist: Boolean = false,
+    val checkPairing: Boolean = false,
+    val startedAt: Long = -1L
 )
 
 internal object WirelessPolicy {

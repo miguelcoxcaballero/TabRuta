@@ -276,7 +276,7 @@ internal class TabletOptions(
             "Altavoz integrado · " + yes(audio.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }),
             "Permiso de micrófono · " + yes(mic),
             "Proyección conectada · " + yes(app.commManager.isConnected),
-            ProjectionMeter.diagnostics()
+            ProjectionMeter.diagnostics() + WirelessSession.diagnostics()
         ).joinToString("\n")
         present(MaterialAlertDialogBuilder(ctx).setTitle("Diagnóstico local").setMessage(copy)
             .setPositiveButton("Permisos") { _, _ ->

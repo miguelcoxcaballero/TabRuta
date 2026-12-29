@@ -1,0 +1,44 @@
+--- a/app/src/test/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/NativeAaAutoTcpGateTest.kt
++++ b/app/src/test/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/NativeAaAutoTcpGateTest.kt
+@@ -51,4 +51,5 @@
+         })
+         set("alwaysAdmission", AtomicReference(AlwaysAdmission()))
++        set("tabletSignals", com.andrerinas.openheadunit.tabruta.TabletRadioSignals())
+         set("heldLinks", java.util.concurrent.ConcurrentHashMap<String, android.bluetooth.BluetoothSocket>())
+         set("refusingPick", java.util.concurrent.atomic.AtomicStampedReference<HandsFreeRefusalPolicy.RefusingPick?>(null, 0))
+@@ -59,4 +60,20 @@
+     private fun set(field: String, value: Any?) {
+         NativeAaHandshakeManager::class.java.getDeclaredField(field).apply { isAccessible = true }.set(manager, value)
++    }
++
++    @Test fun tabletProtectionExpiresAfterTheLastVerifiedJoinOrTcpStep() {
++        now = 5_000L
++        assertFalse(manager.isHandoffSettling())
++        manager.tabletSignals.joined(now)
++        now += 17_999L
++        assertTrue(manager.isHandoffSettling())
++        manager.tabletSignals.tcp(now)
++        now += 17_999L
++        assertTrue(manager.isHandoffSettling())
++        now++
++        assertFalse(manager.isHandoffSettling())
++        manager.tabletSignals.tcp(now)
++        manager.tabletSignals.invalidateNetwork()
++        assertFalse(manager.isHandoffSettling())
+     }
+ 
+--- a/app/src/test/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/NativeAaDiscoveryResumeTest.kt
++++ b/app/src/test/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/NativeAaDiscoveryResumeTest.kt
+@@ -46,4 +46,5 @@
+         // A mock skips the constructor, so the pick's own state needs its initial value here.
+         set(manager, "alwaysAdmission", java.util.concurrent.atomic.AtomicReference(NativeDriverSelectionPolicy.AlwaysAdmission()))
++        set(manager, "tabletSignals", com.andrerinas.openheadunit.tabruta.TabletRadioSignals())
+         set(manager, "heldLinks", java.util.concurrent.ConcurrentHashMap<String, android.bluetooth.BluetoothSocket>())
+         set(manager, "refusingPick", java.util.concurrent.atomic.AtomicStampedReference<HandsFreeRefusalPolicy.RefusingPick?>(null, 0))
+@@ -55,5 +56,5 @@
+             else wakes.add(it.getArgument(0))
+             Unit
+-        }.whenever(manager).manualPoke(any())
++        }.whenever(manager).manualPoke(any(), any())
+         manager.selectDriver("11:22:33:44:55:66", explicit = true)
+         assertTrue(wakes.isEmpty())

@@ -321,7 +321,7 @@ class TabletController(
         selectedForRetry = null
         if (retry != null && runCatching { adapter.bondedDevices.any { it.address == retry.address } }.getOrDefault(false)) {
             if (WirelessSession.isJoining()) return
-            WirelessSession.start(ctx, retry, retryAssist)
+            WirelessSession.start(ctx, retry.copy(bonded = true), retryAssist)
             return
         }
         if (WirelessSession.state.value.step != LinkStep.IDLE) WirelessSession.stop(ctx)
@@ -332,7 +332,10 @@ class TabletController(
             phones = null
             if (App.provide(ctx).commManager.isBusy) screen?.showConnection()
             else WirelessSession.start(ctx, device)
-        }.also { it.open() }
+        }.also {
+            it.open()
+            if (retry != null && !retry.bonded) it.repair(retry)
+        }
     }
 
     private fun wirelessPanel(): WirelessPanel {
@@ -357,10 +360,17 @@ class TabletController(
     }
 
     private fun retry(assisted: Boolean) {
+        if (WirelessSession.state.value.step != LinkStep.FAILED || WirelessSession.isJoining()) return
+        if (WirelessSession.state.value.checkPairing) {
+            screen?.showConnection()
+            openSettings(AndroidSettings.ACTION_BLUETOOTH_SETTINGS)
+            return
+        }
         val phone = WirelessSession.state.value.phone ?: return wireless()
         selectedForRetry = phone
         retryAssist = assisted
-        if (Build.VERSION.SDK_INT >= 33 && !OwnWifiAddress.precise(ctx) && !assisted) {
+        if (Build.VERSION.SDK_INT >= 33 && !OwnWifiAddress.precise(ctx) && !assisted &&
+            WirelessSession.state.value.offerAssist) {
             confirm("Permite ubicación precisa", "One UI puede ocultar la red de la tablet sin este permiso. En Permisos → Ubicación, selecciona Mientras se usa la aplicación y activa Usar ubicación precisa.", "Abrir ajustes") {
                 configureRadio(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
             }

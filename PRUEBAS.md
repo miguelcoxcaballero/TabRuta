@@ -1,26 +1,27 @@
-# Comprobación de TabRuta 1.1.1
+# Comprobación de TabRuta 1.1.2
 
 TabRuta es un receptor experimental. El teléfono ejecuta Android Auto.
 La compatibilidad completa requiere una prueba con una Galaxy Tab S8 y el móvil
 que vayas a utilizar. Las pruebas de software no miden el alcance de la radio,
 la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
 
-## Resultados de la versión 1.1.1
+## Resultados de la versión 1.1.2
 
 | Comprobación | Resultado |
 | --- | --- |
-| Aplicación y motor de proyección | 1.047 pruebas superadas en JUnit, incluidas las de recuperación del enlace y los controles de «Sin cables». El selector vuelve a mostrar los botones de búsqueda, reintento y cancelación según la fase. |
+| Aplicación y motor de proyección | 1.064 pruebas de JUnit superadas en 78 clases. Cubren la recuperación del enlace, los tiempos de cada fase, la vinculación y los controles de «Sin cables». |
+| Ensayo adicional de la red | Se ejecutaron aparte 408 pruebas del motor sobre el protocolo y las decisiones de red, más 9 de punto de acceso en Android 11 y 16 simulados. Las pruebas usan dobles de radio, una configuración de punto de acceso de Android 11 o posterior y un registro de Android simulado en la JVM. |
 | APK de distribución | Firma v3 comprobada con `apksigner`. Las 10 bibliotecas ARM64 y el paquete superaron las comprobaciones de alineación para páginas de 16 KB. |
 | Emulador de Android 15, versión anterior | En la versión 1.1.0 se actualizó la 1.0.0 de depuración x86_64. Se verificaron el inicio, el diálogo de ubicación, la búsqueda de teléfonos y el acceso a Ayuda a 1280 × 800. |
 | Inhouse Services Updater | El verificador confirmó los 26 archivos de la revisión fijada. Pasaron 28 pruebas de JavaScript y 39 de Python del repositorio original. Se probó la interfaz extraída de la APK en Chromium con catálogos y puente nativo simulados. |
-| WebView del emulador Android 15 | Durante la prueba de 1.1.0 se detuvo el proceso de renderizado de WebView y la pantalla de actualizaciones quedó en blanco. Falta validar en One UI. Si ocurre, abre el [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.1) e instala la APK sin desinstalar la anterior. |
+| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.2) sin desinstalar la anterior. |
 | Empaquetado y publicación simulada | 13 pruebas superadas con Python y Git local. |
 | Interfaz web | 9 anchos de pantalla probados en Chromium, con navegación por teclado y comprobaciones en modo oscuro. |
 | Galaxy Tab S8 y teléfono | Falta comprobar la proyección, el sonido y las llamadas con ambos dispositivos físicos. |
 
 La huella SHA-256 del certificado de firma de esta distribución es
 `19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2`.
-Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.1.apk`.
+Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.2.apk`.
 La huella del archivo, que cambia con cada compilación, figura en la web
 de descarga y en `SHA256SUMS.txt`.
 
@@ -34,7 +35,8 @@ de descarga y en `SHA256SUMS.txt`.
 - Se comprueban la selección de dispositivos USB, los permisos, el cambio de modo del teléfono, la detección Bluetooth y las decisiones de Wi-Fi Direct.
 - La web se prueba en Chromium con anchos de 320, 390, 480, 768, 821, 1024, 1280, 1440 y 1920 píxeles. La guía mantiene las dos formas de conexión cuando JavaScript está deshabilitado.
 - El selector filtra auriculares, altavoces y accesorios. Se prueban direcciones ocultas, redes duplicadas, grupos antiguos y mensajes con el identificador de otra red. El Galaxy de la captura es un dispositivo simulado.
-- Las pruebas de reconexión simulan un móvil que solo acepta llamadas, una respuesta tardía de Android Auto, una espera larga del Wi-Fi, un canal de escucha cerrado, una conexión USB activa y el fin de los reintentos.
+- Las pruebas de reconexión simulan un móvil que solo acepta llamadas, una respuesta tardía de Android Auto, una espera larga del Wi-Fi, un canal de escucha cerrado, una conexión USB activa y el fin de los reintentos. También comprueban que una ronda completa sin respuesta no inicia una segunda ronda de dos minutos.
+- Una prueba con el adaptador simulado de Android 16 verifica la pérdida del vínculo, el rechazo de otro teléfono y la reanudación tras confirmar el emparejamiento del móvil elegido.
 - El contador se prueba con 10, 30 y 60 imágenes por segundo y con una entrada de 60 frente a una salida de 10. Entrada mide imágenes recibidas y Salida usa las notificaciones de salida de MediaCodec o del decodificador de reserva. No mide la frecuencia de refresco del panel.
 - Las pruebas de publicación utilizan un repositorio Git local y respuestas simuladas de GitHub. Comprueban el destino, la conservación del historial, los archivos y el origen de Pages. La prueba local de publicación no accede a tu cuenta.
 
@@ -96,8 +98,27 @@ la configuración. Empieza con el perfil de **1080p** y un volumen moderado.
 | 11. Fluidez | Activa **Mostrar FPS**, vuelve a conectar y mueve el mapa. Compara Entrada y Salida durante un minuto a 1080p y a 720p. Prueba USB y Wi-Fi. Anota si el teléfono se calienta. |
 | 12. Dirección de red oculta | Con ubicación activa, deja que la tablet pruebe ambas redes. Si ofrece ayuda desde el móvil, abre la misma versión allí y selecciona la tablet vinculada. Cancela y comprueba que la espera termina. |
 | 13. Actualizaciones | Entra en **Ayuda → Actualizaciones**. El canal B se elige inicialmente y solo incluye versiones revisadas. Si quieres las de desarrollo, selecciona **Version A**, lee el aviso, pulsa **I understand** y desliza. El cambio de canal no instala nada sin permiso. |
-| 14. Solo llamadas | Si aparece «Conectado para llamadas» sin proyección, comprueba el paso en **Sin cables**. Desconecta temporalmente el manos libres del coche del móvil y elige **Volver a intentar**. |
+| 14. Solo llamadas | Con ambos equipos vinculados, pulsa el móvil una vez. Mantén el Wi-Fi activo. Comprueba que se esperan por separado la respuesta de Android Auto y la conexión Wi-Fi sin ofrecer un reintento durante la negociación. Consulta los tiempos de **Último enlace** en **Ayuda → Diagnóstico y permisos**. |
 | 15. Volver a conectar | Después de proyectar, con el receptor activo, desconecta el móvil y vuelve a acercarlo. Desbloquea la tablet y abre TabRuta. Comprueba que intenta contactar con el último móvil que proyectó. Pulsa **Pausar Wi-Fi** y verifica que ya no reintenta. |
+| 16. Vínculo ausente | Si Android confirma que el móvil perdió la vinculación durante el intento, debe aparecer **Vincular de nuevo**. Si ambas partes discrepan, revisa la vinculación con **Abrir Bluetooth**. |
+
+### Cómo leer el último enlace
+
+En **Ayuda → Diagnóstico y permisos**, desplázate hasta **Último enlace**.
+Las cifras indican segundos desde el comienzo de un mismo intento. Por ejemplo,
+si ves «Red enviada · 8,0 s» y «Proyección · 13,0 s», transcurrieron cinco
+segundos entre los dos pasos. Una fase breve puede no aparecer.
+
+| Último paso observado | Qué indica |
+| --- | --- |
+| Red preparada o Bluetooth | La tablet aún espera que Android Auto abra su propio canal. El manos libres puede estar activo. |
+| Android Auto | Se abrió el canal de Android Auto. Falta confirmar que se enviaron los datos de la red. |
+| Red enviada | La tablet envió los datos. El teléfono todavía puede estar buscando la red o esperando una dirección IP. |
+| Wi-Fi confirmado o Inicio de sesión | Hay señales de conexión de red y queda por iniciar la proyección. |
+| Proyección | Se inició el transporte de Android Auto. El tiempo hasta que se ve el mapa también depende de la app del móvil. |
+
+Si quieres comparar dos intentos, mira el tiempo antes de iniciar el siguiente.
+El resumen se reemplaza al comenzar otro intento y se pierde al cerrar el proceso.
 
 ## Si algo falla
 

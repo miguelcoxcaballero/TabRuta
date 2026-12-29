@@ -1,3 +1,12 @@
+# TabRuta 1.1.2
+
+- Abre el servicio Bluetooth de Android Auto antes del de manos libres y espera a tenerlo disponible para contactar con el teléfono.
+- Conserva la red durante el enlace y adelanta el contacto con un móvil conocido cuando ya funcionó la red local.
+- Usa la frecuencia de la red de la tablet cuando Android la comunica. Espera la sesión tras la confirmación de Wi-Fi.
+- Distingue la vinculación, la respuesta de Android Auto y la proyección. Permite reparar una vinculación perdida desde la tablet.
+- Muestra el tiempo de conexión en pantalla y los tiempos de cada fase en Ayuda → Diagnóstico y permisos.
+- Evita repetir una ronda completa de reintentos cuando el teléfono sigue sin responder.
+
 # TabRuta 1.1.1
 
 - Reintenta el enlace del último móvil que llegó a proyectar cuando vuelves a la app o recuperas Bluetooth y Wi-Fi.

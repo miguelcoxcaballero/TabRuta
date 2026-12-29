@@ -44,15 +44,15 @@ class LinkRecoveryTest {
             assertEquals(LinkStep.JOINING, link.step)
         }
         assertEquals(Action.WAIT, link.sample(Sample(109_000)))
-        assertEquals(Action.WAIT, link.sample(Sample(112_999)))
-        assertEquals(Action.CHANGE_WIFI, link.sample(Sample(113_000)))
+        assertEquals(Action.WAIT, link.sample(Sample(120_999)))
+        assertEquals(Action.CHANGE_WIFI, link.sample(Sample(121_000)))
     }
 
     @Test fun noOscillationAfterLastNetwork() {
         val link = LinkRecovery()
         assertEquals(Action.WAIT, link.sample(Sample(1, joining = true)))
         assertEquals(Action.WAIT, link.sample(Sample(2)))
-        assertEquals(Action.END_WIFI, link.sample(Sample(4_002, anotherNetwork = false)))
+        assertEquals(Action.END_WIFI, link.sample(Sample(12_002, anotherNetwork = false)))
     }
 
     @Test fun interruptedExchangeGetsAnotherBluetoothAttemptInsteadOfChangingTheNetwork() {
@@ -82,9 +82,9 @@ class LinkRecoveryTest {
     }
 
     @Test fun failureMessagesTellBluetoothApartFromWifi() {
-        assertTrue(LinkRecovery.explain(null, false).contains("llamadas"))
+        assertTrue(LinkRecovery.explain(null, false).contains("Android Auto"))
         assertTrue(LinkRecovery.explain(null, true).contains("Wi-Fi"))
-        assertTrue(LinkRecovery.explain(ConnectionIssue.HANDS_FREE_HELD_ELSEWHERE, false).contains("coche"))
+        assertTrue(LinkRecovery.explain(ConnectionIssue.HANDS_FREE_HELD_ELSEWHERE, false).contains("manos libres"))
         assertTrue(LinkRecovery.explain(ConnectionIssue.PHONE_HOLDS_STALE_ENDPOINT, true).contains("red antigua"))
         for (issue in LinkRecovery.bluetoothIssues) {
             assertTrue(LinkRecovery.explain(issue, false).length > 30)

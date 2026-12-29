@@ -17,13 +17,13 @@ OWNER = "miguelcoxcaballero"
 REPO = f"{OWNER}/TabRuta"
 GIT_URL = f"https://github.com/{REPO}.git"
 API = f"repos/{REPO}"
-TAG = "v1.1.1"
-VERSION_CODE = 3
+TAG = "v1.1.2"
+VERSION_CODE = 4
 EXPECTED_APK = ""  # Inserted by empaquetar.py after verifying the signed APK.
 BASE = Path(__file__).resolve().parent
 BUNDLE = "TabRuta.bundle"
-APK = "TabRuta-1.1.1.apk"
-SOURCE = "TabRuta-fuentes-1.1.1.zip"
+APK = "TabRuta-1.1.2.apk"
+SOURCE = "TabRuta-fuentes-1.1.2.zip"
 CHECKSUM = "SHA256SUMS.txt"
 ASSETS = [APK, SOURCE, CHECKSUM]
 PAGES = {"branch": "main", "path": "/docs"}
@@ -135,7 +135,7 @@ def publish_catalog(path, commit, remote, apk_url, digest, size):
             (stage / relative).write_text(run("git", "show", f"{commit}:{relative}", cwd=path) + "\n", encoding="utf-8")
         before_b = (updates / "B.json").read_bytes()
         publisher = runpy.run_path(str(path / tool))
-        publisher["write_release"](stage, manifest, "Reconexión Bluetooth, recuperación Wi-Fi y Android 11", "A")
+        publisher["write_release"](stage, manifest, "Conexión inalámbrica sin reinicios durante el enlace", "A")
         if (updates / "B.json").read_bytes() != before_b:
             raise RuntimeError("El canal B debe conservarse intacto.")
         catalog = json.loads((stage / name).read_text(encoding="utf-8"))
@@ -180,8 +180,8 @@ def publish(path, commit, sums):
         if api(f"{API}/git/ref/tags/{TAG}", missing_ok=True):
             raise RuntimeError("Existe una etiqueta sin versión publicada. Se ha conservado intacta.")
         run("gh", "release", "create", TAG, *ASSETS, "--repo", REPO, "--target", commit,
-            "--title", "TabRuta 1.1.1 · Galaxy Tab S8", "--notes",
-            "APK para Android 11+ ARM64. Instálala en la tablet. Reconexión Bluetooth, recuperación Wi-Fi, perfiles para Tab S5e y S6 Lite y actualizador Inhouse. "
+            "--title", "TabRuta 1.1.2 · Galaxy Tab S8", "--notes",
+            "APK para Android 11+ ARM64. Instálala en la tablet. Arranque Bluetooth, Wi-Fi local y recuperación de la vinculación. "
             "Versión experimental. La proyección con una Tab S8 física está pendiente de comprobación. "
             "Se incluyen fuentes y huellas SHA-256.")
         release = api(f"{API}/releases/tags/{TAG}")

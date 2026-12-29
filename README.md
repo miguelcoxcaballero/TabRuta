@@ -5,7 +5,7 @@ Instala la APK en la tablet. El móvil ejecuta Android Auto y proyecta las apps
 compatibles. La tablet muestra el vídeo a pantalla completa, envía los toques
 y puede reproducir la música y las indicaciones.
 
-[TabRuta 1.1.1 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.1) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
+[TabRuta 1.1.2 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.2) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
 
 ![Inicio de TabRuta](docs/assets/inicio.webp)
 
@@ -19,7 +19,7 @@ elige **Actualizar** sin desinstalar. Se conservan las preferencias de audio,
 los vínculos Bluetooth de Android y los perfiles elegidos manualmente.
 
 La APK requiere Android 11 o superior y un sistema ARM64. En la página de
-la versión, elige **TabRuta-1.1.1.apk**. Si el navegador integrado se queda
+la versión, elige **TabRuta-1.1.2.apk**. Si el navegador integrado se queda
 al 100 %, abre la página en Chrome o Samsung Internet. Solo se puede instalar
 el archivo cuando el navegador ha finalizado la descarga.
 
@@ -44,7 +44,7 @@ proyección y la reconexión con los equipos físicos de cada modelo.
 
 1. Activa Bluetooth y Wi-Fi en los dos equipos. Para la primera vinculación, deja abierto **Ajustes → Conexiones → Bluetooth** en el S24 Ultra. El móvil debe ser compatible con Android Auto inalámbrico.
 2. En la tablet pulsa **Sin cables**. Permite la ubicación precisa y deja la ubicación activa. Desde Android 12 también permite los dispositivos cercanos.
-3. Pulsa **Galaxy S24 Ultra** o el nombre que hayas elegido en el móvil. La lista separa los teléfonos vinculados de los disponibles. Comprueba el código en ambos equipos y acepta Android Auto en el móvil.
+3. Pulsa una vez **Galaxy S24 Ultra** o el nombre de tu móvil. La lista separa los teléfonos vinculados de los disponibles. La primera vez, comprueba el código en ambos equipos. Acepta el permiso de Android Auto si aparece.
 4. Si el teléfono no aparece, toca **Buscar de nuevo** o **Buscar otro móvil**. Si Android aún no anuncia el tipo, usa **Ver equipos sin identificar**. También puedes pulsar **Hacer visible la tablet** y vincular desde el móvil.
 5. Con **Cancelar** interrumpes el intento. **Pausar Wi-Fi** detiene la espera del receptor y mantiene la radio de la tablet encendida.
 
@@ -53,16 +53,16 @@ proyección y la reconexión con los equipos físicos de cada modelo.
 Ese texto de Android identifica el manos libres. La proyección necesita que el
 móvil abra el canal de Android Auto, reciba la red y se conecte por Wi-Fi.
 
-1. Abre Android Auto en el S24 Ultra y comprueba que permite añadir coches. Mantén el móvil desbloqueado durante el primer enlace.
-2. En la tablet, sigue el estado de **Sin cables**. Si ya está enviando la red o esperando la conexión Wi-Fi, deja que termine. La tablet respeta el tiempo de asociación y puede probar una segunda red.
-3. Si no responde Android Auto y el coche ya ocupa el manos libres, desconecta temporalmente el coche del **móvil** y pulsa **Volver a intentar**. No hace falta borrar la vinculación Bluetooth.
-4. Si necesitas aislar el fallo, prueba un cable USB-C de datos. Para comprobar solo el audio, usa **Audio y voz → Probar sonido**.
+1. Deja Bluetooth y Wi-Fi activados. Si el móvil indica que Android Auto se está conectando, espera en **Sin cables**. Puede que no aparezca ningún aviso.
+2. **Red local de la tablet** y **Wi-Fi Direct** son dos opciones válidas. Android Auto elige la red automáticamente. El contador mide el intento completo, incluso si cambia de red. Evita seleccionar la red a mano o borrar la vinculación mientras se conecta.
+3. Si termina con error, sigue la indicación de la tablet. **Volver a intentar** vuelve a contactar con el móvil. **Vincular de nuevo** aparece si se ha perdido el emparejamiento. Si Android conserva un vínculo dudoso, **Abrir Bluetooth** permite comprobarlo en Ajustes.
+4. En **Ayuda → Diagnóstico y permisos → Último enlace**, revisa el tiempo transcurrido desde que empezó el intento hasta cada paso. Si falta la respuesta de Android Auto, comprueba en el móvil que permite añadir coches.
 
 | Esperando a Android Auto | Esperando la conexión Wi-Fi |
 | --- | --- |
-| [![Solo llamadas, con el botón Volver a intentar](docs/assets/llamadas.webp)](docs/assets/llamadas.webp) | [![El móvil ha recibido la red. Espera sin cambiar de Wi-Fi](docs/assets/enlace.webp)](docs/assets/enlace.webp) |
+| [![Bluetooth listo, esperando a Android Auto](docs/assets/llamadas.webp)](docs/assets/llamadas.webp) | [![La tablet ha enviado la red. Esperando al Wi-Fi](docs/assets/enlace.webp)](docs/assets/enlace.webp) |
 
-Las capturas muestran un S24 Ultra simulado. Si ves la pantalla de la derecha, el móvil ya ha recibido la red. Deja que termine sin cambiar de Wi-Fi.
+Las capturas muestran un S24 Ultra simulado. La pantalla de la derecha indica que la tablet ha enviado la red. La confirmación del Wi-Fi y el inicio de la proyección son pasos posteriores.
 
 Tras una proyección correcta, deja el receptor inalámbrico activo. Al volver al
 inicio de TabRuta, al recuperar Bluetooth o Wi-Fi o al regresar el móvil conocido,
@@ -150,7 +150,9 @@ Diagnóstico y permisos**. La aplicación no mide la temperatura del móvil.
 La app comprueba si hay novedades al volver al inicio cuando no hay proyección
 ni vinculación. Puedes descargar la APK, aceptar el permiso de instalación si
 Android lo solicita y confirmar el cambio. La opción **Later** pospone los avisos
-automáticos 14 días. La comprobación manual sigue disponible.
+automáticos 14 días. Para buscar manualmente, pulsa **Check for updates**.
+Si el panel se queda en blanco en Android 11, actualiza **Android System WebView**
+desde Google Play o instala la APK del enlace de GitHub Releases de esta guía.
 
 - El canal inicial **B** recibe las versiones revisadas que el propietario autorice expresamente.
 - El canal **A** incluye las versiones de desarrollo y las de B. Exige aceptar el aviso y deslizar la confirmación. Cambiar de canal mantiene la instalación vigente.
@@ -200,13 +202,13 @@ Guarda los cambios en la rama `main` y elige una carpeta de salida vacía.
 ```sh
 python3 scripts/comprobar_apk.py app/build/outputs/apk/release/app-release.apk
 python3 -m unittest discover -s scripts -b
-python3 scripts/empaquetar.py ../entrega-1.1.1
+python3 scripts/empaquetar.py ../entrega-1.1.2
 ```
 
 El ZIP de publicación contiene un Git bundle, el instalador, las fuentes con el
 motor original, las huellas SHA-256 y un asistente para GitHub CLI. Al empaquetar
 se obtiene también el código de FFmpeg si falta en la caché. El asistente
-está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.1.
+está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.2.
 El comando manual de GitHub Actions `adjuntar.yml` comprueba la huella de
 `SHA256SUMS.txt` y la rama específica de la entrega antes de añadir los archivos
 a una versión que ya existe. Solo adjunta archivos ausentes. No sustituye una APK,
