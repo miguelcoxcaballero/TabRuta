@@ -1,0 +1,59 @@
+TabRuta 1.0.0 para tu Galaxy Tab S8
+===================================
+
+Para probar en la tablet basta con TabRuta-1.0.0.apk. Elige Por USB y usa
+un cable USB-C de datos con la tablet como host. El teléfono debe tener
+Android Auto y estar desbloqueado. Para Sin cables, activa primero Bluetooth
+y Wi-Fi en los dos equipos. Configúralos con el vehículo parado.
+
+La proyección completa queda pendiente de prueba con la Tab S8 y tu móvil.
+Los códecs, asistentes, llamadas y aplicaciones dependen de los equipos.
+La guía, los ajustes de privacidad, las pruebas y las licencias se encuentran
+en TabRuta-fuentes-1.0.0.zip. SHA256SUMS.txt permite comprobar los archivos.
+
+PUBLICAR EN LA CUENTA miguelcoxcaballero
+
+1. Extrae el ZIP de publicación entero en el ordenador. Mantén juntos los
+   seis archivos de la carpeta TabRuta.
+2. Necesitas Git, Python 3.10 o superior y la herramienta GitHub CLI.
+   https://git-scm.com/downloads
+   https://www.python.org/downloads/
+   https://cli.github.com/
+3. Abre la terminal en la carpeta extraída. Inicia sesión en GitHub CLI
+   con tu cuenta personal si aún no lo has hecho.
+
+   gh auth login --web --hostname github.com --git-protocol https
+   gh api user --jq .login
+
+   El segundo comando debe mostrar miguelcoxcaballero. Si hay varias cuentas,
+   usa "gh auth switch --hostname github.com --user miguelcoxcaballero".
+   No envíes contraseñas ni tokens a nadie.
+4. Si quieres comprobar el paquete sin publicar, ejecuta
+
+   python3 publicar.py --comprobar
+
+5. Para publicar, ejecuta
+
+   python3 publicar.py
+
+En Windows puedes usar "py -3" en lugar de "python3". El proceso muestra las
+direcciones confirmadas. La activación de Pages puede tardar varios minutos.
+
+El script crea el repositorio público miguelcoxcaballero/TabRuta si no existe,
+sube la rama main y publica la APK, las fuentes y las huellas en la versión
+v1.0.0. Sirve docs desde main en GitHub Pages. Solo admite un repositorio
+vacío o con el mismo commit en main. No hace un push forzado. Si el destino
+ya contiene otro proyecto, se detiene. Puedes repetir el comando tras una
+interrupción. Si Pages requiere activación manual, en Settings → Pages elige
+Deploy from a branch, main y /docs, pulsa Save y comprueba la página.
+
+Direcciones previstas una vez publicada la versión
+https://github.com/miguelcoxcaballero/TabRuta
+https://miguelcoxcaballero.github.io/TabRuta/
+
+Para recuperar solo el historial local puedes ejecutar
+git clone --branch main TabRuta.bundle TabRuta-codigo
+
+Ni el paquete ni el repositorio incluyen el almacén de firma de Android.
+Conserva una copia privada y segura del archivo .p12 y su contraseña por
+separado. Se necesitan para firmar las actualizaciones de esta instalación.

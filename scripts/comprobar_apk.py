@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Comprueba la firma y los requisitos de instalación del APK de la Galaxy Tab S8."""
+import argparse
+import hashlib
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import zipfile
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def tool(*args):
+    return subprocess.check_output(args, encoding="utf-8", stderr=subprocess.STDOUT)
+
+
+def check_so(name, data):
+    # ELF64 little-endian for AArch64. Inspect each segment mapped by the loader.
+    require(data[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<H", data, 18)[0] == 183,
+            f"Biblioteca de otra arquitectura en {name}")
+    table = struct.unpack_from("<Q", data, 32)[0]
+    size, count = struct.unpack_from("<HH", data, 54)
+    loads = 0
+    for i in range(count):
+        kind, _, offset, address, _, _, _, alignment = struct.unpack_from("<IIQQQQQQ", data, table + i * size)
+        if kind == 1:
+            loads += 1
+            require(alignment >= 16384 and (address - offset) % 16384 == 0,
+                    f"Segmento incompatible con páginas de 16 KB en {name}")
+    require(loads, f"No hay segmentos de carga en {name}")
+
+
+def check(apk):
+    cert = tool("apksigner", "verify", "--verbose", "--print-certs", str(apk))
+    tool("zipalign", "-c", "-P", "16", "4", str(apk))
+    info = tool("aapt", "dump", "badging", str(apk))
+    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='1' versionName='1.0.0'",
+                  "sdkVersion:'31'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
+                  "launchable-activity: name='com.andrerinas.openheadunit.main.MainActivity'",
+                  "native-code: 'arm64-v8a'"]:
+        require(label in info, f"Falta {label} en la APK")
+    require("application-debuggable" not in info, "La compilación es de depuración")
+    permissions = set(re.findall(r"uses-permission(?:-sdk-\d+)?: name='android.permission.([^']+)'", info))
+    needed = {"RECORD_AUDIO", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+              "FOREGROUND_SERVICE_MICROPHONE", "INTERNET", "BLUETOOTH_CONNECT", "NEARBY_WIFI_DEVICES"}
+    require(needed <= permissions, f"Faltan permisos para la proyección {needed - permissions}")
+    forbidden = {"SYSTEM_ALERT_WINDOW", "READ_CONTACTS", "RECEIVE_BOOT_COMPLETED", "ACCESS_BACKGROUND_LOCATION",
+                 "REQUEST_INSTALL_PACKAGES", "MANAGE_EXTERNAL_STORAGE", "QUERY_ALL_PACKAGES", "CAMERA"}
+    require(not permissions & forbidden, f"Revisa permisos ajenos a la proyección {permissions & forbidden}")
+    with zipfile.ZipFile(apk) as archive:
+        require(archive.testzip() is None, "Archivo ZIP dañado")
+        for doc in ["LICENSE", "NOTICE.md", "COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt", "licenses/ffmpeg/COPYING.LGPLv2.1",
+                    "licenses/libusb-LGPL.txt", "licenses/google-sans-OFL.txt", "licenses/material-symbols-APACHE.txt"]:
+            require("assets/" + doc in archive.namelist(), f"Falta el aviso de licencia {doc}")
+        native = [n for n in archive.namelist() if n.startswith("lib/") and n.endswith(".so")]
+        require({"libusb1.0.so", "libusbhelper.so", "libavcodec.so", "libhur_soft_video.so",
+                 "libhur_aaudio.so"} <= {Path(n).name for n in native}, "Faltan bibliotecas de audio, USB o vídeo")
+        for entry in native:
+            require(entry.startswith("lib/arm64-v8a/"), f"ABI inesperada en {entry}")
+            check_so(entry, archive.read(entry))
+    print("TabRuta 1.0.0 · Android 12+ · ARM64 · distribución firmada")
+    print(f"{len(native)} bibliotecas nativas. Segmentos y archivo alineados para 16 KB.")
+    print(next(line for line in cert.splitlines() if "certificate SHA-256 digest" in line))
+    print(hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk", type=Path)
+    try:
+        check(parser.parse_args().apk.resolve())
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.output or str(error))
+    except (ValueError, OSError, zipfile.BadZipFile, struct.error) as error:
+        sys.exit(str(error))

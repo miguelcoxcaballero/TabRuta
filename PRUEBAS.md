@@ -1,0 +1,103 @@
+# Comprobación de TabRuta 1.0.0
+
+TabRuta es un receptor experimental. El teléfono ejecuta Android Auto.
+La compatibilidad completa requiere una prueba con una Galaxy Tab S8 y el móvil
+que vayas a utilizar. Las pruebas de software no miden el alcance de la radio,
+la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
+
+## Resultados de la versión 1.0.0
+
+| Comprobación | Resultado |
+| --- | --- |
+| Aplicación y motor de proyección | 1016 pruebas en 74 grupos. Todas pasaron y ninguna se omitió. |
+| APK de distribución | Firma v3 comprobada con `apksigner`. Las 10 bibliotecas ARM64 y el paquete superaron las comprobaciones de alineación para páginas de 16 KB. |
+| Emulador de Android 15 | Se instaló una compilación de depuración x86_64 y se comprobó el inicio de la pantalla de conexión en modo inmersivo a 1280 × 800. |
+| Empaquetado y publicación simulada | 10 pruebas superadas con Python y Git local. |
+| Interfaz web | 9 anchos de pantalla probados en Chromium, con navegación por teclado y comprobaciones en modo oscuro. |
+| Galaxy Tab S8 y teléfono | Falta comprobar la proyección, el sonido y las llamadas con ambos dispositivos físicos. |
+
+La huella SHA-256 del certificado de firma de esta distribución es
+`19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2`.
+Puedes consultarla con `apksigner verify --print-certs TabRuta-1.0.0.apk`.
+La huella del archivo, que cambia con cada compilación, figura en la web
+de descarga y en `SHA256SUMS.txt`.
+
+## Qué se comprueba por software
+
+- Las [capturas de inicio](docs/assets/inicio.webp), [pantalla](docs/assets/pantalla.webp), [audio](docs/assets/audio.webp), [ayuda](docs/assets/ayuda.webp) y [tema oscuro](docs/assets/noche.webp) se generan con las vistas Android del proyecto en una ventana simulada de 2560 × 1600 px. La ilustración de los dos dispositivos es un recurso vectorial local.
+- Robolectric ejecuta la aplicación, la actividad principal y la navegación en Android 15. Se prueban la vuelta desde los ajustes, los permisos opcionales, los controles de calidad y audio, la licencia sin conexión y una ventana estrecha de 320 dp. Se comprueba la selección de permisos en Android 12 y 16.
+- El modo a pantalla completa calcula los márgenes del vídeo y la relación de aspecto. Las pruebas comprueban 748 puntos táctiles, incluidas las esquinas, en cuatro formatos de vídeo. También se ensaya la rotación.
+- Los perfiles solicitan vídeo H.265 o H.264. La selección automática considera la capacidad del decodificador y el tamaño de la ventana.
+- El receptor distingue música, indicaciones, sonido del sistema y micrófono. Las pruebas cubren el anuncio de canales, las colas de reproducción, el foco de audio y los permisos.
+- Se comprueban la selección de dispositivos USB, los permisos, el cambio de modo del teléfono, la detección Bluetooth y las decisiones de Wi-Fi Direct.
+- La web se prueba en Chromium con anchos de 320, 390, 480, 768, 821, 1024, 1280, 1440 y 1920 píxeles. La guía mantiene las dos formas de conexión cuando JavaScript está deshabilitado.
+- Las pruebas de publicación utilizan un repositorio Git local y respuestas simuladas de GitHub. Comprueban el destino, la conservación del historial, los archivos y el origen de Pages. La prueba local de publicación no accede a tu cuenta.
+
+## Cómo repetir las comprobaciones
+
+Instala las herramientas indicadas en el [README](README.md) y añade los
+ejecutables de Android Build Tools al PATH. Desde la raíz del proyecto ejecuta
+
+```sh
+./gradlew :app:testDebugUnitTest :app:assembleRelease
+python3 -m unittest discover -s scripts -b
+python3 scripts/comprobar_apk.py app/build/outputs/apk/release/app-release.apk
+```
+
+El tercer comando requiere una APK firmada. Comprueba el identificador de
+paquete, la versión, el lanzador, los permisos, avisos de licencia, la firma,
+la arquitectura ARM64, la integridad del ZIP y la alineación de los segmentos
+ELF para páginas de 16 KB. El certificado de una compilación propia será el de
+la clave que hayas elegido.
+
+Los resultados de JUnit aparecen en
+`app/build/reports/tests/testDebugUnitTest/index.html`. La prueba de interfaz
+también genera las capturas del panel, los ajustes, la ayuda y el tema oscuro en
+`app/build/reports/preview/`.
+
+### Guía web
+
+La web estática se puede servir directamente desde `docs`. La prueba opcional
+usa Node.js, Playwright y Chromium. No necesita tokens ni consulta el repositorio
+de GitHub. Verifica los enlaces locales, las imágenes, la interacción con teclado,
+el portapapeles y el diseño adaptable.
+
+```sh
+npm install --no-save --no-package-lock playwright@1.62.1
+npx playwright install chromium
+node scripts/probar_web.cjs
+```
+
+Si Chromium está instalado en el equipo, puedes omitir la descarga y establecer
+`CHROME_BIN` con la ruta del ejecutable.
+
+## Comprobación en la tablet y el móvil
+
+Haz estas pruebas con el vehículo estacionado. Deja el móvil desbloqueado durante
+la configuración. Empieza con el perfil **Automática** y un volumen moderado.
+
+| Prueba | Resultado esperado y qué revisar |
+| --- | --- |
+| 1. Instalación limpia | Se abre la pantalla de TabRuta. Elige **Ayuda → Diagnóstico y permisos** para comprobar el tamaño de la ventana y las capacidades del dispositivo. |
+| 2. Sonido local | En **Audio y voz**, selecciona **Música y navegación en la tablet** y pulsa **Probar sonido**. Debes oír un tono breve por la salida multimedia elegida en Android. |
+| 3. USB-C | Pulsa **Por USB**. Conecta un cable de datos con la tablet como host. Autoriza el acceso en Android y la proyección en el teléfono. |
+| 4. Vídeo y toques | Comprueba los controles en las cuatro esquinas, arrastra el mapa y cambia de app. Los toques deben corresponder al contenido en pantalla. El tamaño del vídeo puede diferir del panel. |
+| 5. Navegación con música | Reproduce una canción desde una aplicación que tengas instalada en el móvil. Comprueba que una indicación de navegación se escucha y que la música se recupera. |
+| 6. Voz | Activa el micrófono, permite su uso y vuelve a conectar. Pulsa el asistente de Android Auto y pide una dirección. Repite con el micrófono desactivado y comprueba que la navegación sigue disponible. |
+| 7. Reconexión | Desconecta el cable, espera a que vuelva el inicio y repite tres veces. Si el móvil ofrece guardar la tablet como dispositivo conocido, comprueba la reconexión. |
+| 8. Wi-Fi Direct | Con el cable desconectado, activa Wi-Fi y Bluetooth en ambos equipos. Usa **Sin cables**, vincula el teléfono y confirma el código en las dos pantallas. Vuelve a elegirlo. Repite las pruebas de vídeo, audio y voz. |
+| 9. Llamadas | Haz una llamada de prueba con consentimiento y comprueba qué equipo recibe la voz. Depende de Bluetooth HFP. El audio puede permanecer en el móvil o pasar al manos libres del coche. |
+| 10. Cierre | Detén la sesión, pulsa **Pausar Wi-Fi** si aparece y elige **Salir** en la barra lateral. En ventanas estrechas usa el icono de encendido. Comprueba que el audio y el uso de micrófono se detienen. |
+
+## Si algo falla
+
+- **Carga pero no detecta el móvil.** Prueba un cable de datos corto, elige el control USB desde la tablet y comprueba los avisos de ambos equipos. Un adaptador OTG en la tablet puede ayudar con el reparto de roles.
+- **Vídeo negro o entrecortado.** En **Pantalla** cambia a **1080p · H.264** y vuelve a conectar. Si persiste, prueba **720p · H.264** a 30 fps. Para evitar recortes, desactiva **Llenar la pantalla**.
+- **Barras o tamaño incorrecto.** Maximiza la aplicación, sal de la pantalla dividida o de la ventana de DeX, gira la tablet y vuelve a conectar. En Android 16 el sistema puede controlar la orientación de la tablet.
+- **El móvil no aparece.** Comprueba la compatibilidad con Android Auto inalámbrico, el emparejamiento Bluetooth y los permisos. En Android 12 activa también la ubicación. Si el enlace directo no funciona, prueba USB o la [conexión por IP](README.md#si-falla-la-negociación-inalámbrica).
+- **El tono se oye pero Android Auto guarda silencio.** Selecciona la salida de la tablet y vuelve a conectar el teléfono. Comprueba el volumen multimedia del teléfono, de la tablet y del dispositivo Bluetooth seleccionado.
+- **El asistente no recibe voz.** Revisa el permiso del micrófono y el interruptor de privacidad de Android. En algunos móviles antiguos, desactivar el micrófono de la tablet también afecta al inicio de la proyección.
+
+Para comunicar un fallo basta con indicar versiones de Android y de Android Auto,
+modelo de los dos equipos, tipo de enlace, perfil de imagen y el último paso
+que funcionó. Omite direcciones, nombres Bluetooth, matrículas, contactos y rutas.

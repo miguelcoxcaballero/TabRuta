@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TabRuta · Android Auto para la Galaxy Tab S8</title>
+  <meta name="description" content="Descarga TabRuta para tu Galaxy Tab S8. Conecta un móvil Android a la tablet por USB-C o Wi-Fi Direct y usa tus aplicaciones compatibles con Android Auto.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131314" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="preload" href="./assets/google-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./site.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-download" viewBox="0 0 960 960"><path d="M480,623Q472,623 465,620.5Q458,618 452,612L308,468Q296,456 296.5,440Q297,424 308,412Q320,400 336.5,399.5Q353,399 365,411L440,486L440,200Q440,183 451.5,171.5Q463,160 480,160Q497,160 508.5,171.5Q520,183 520,200L520,486L595,411Q607,399 623.5,399.5Q640,400 652,412Q663,424 663.5,440Q664,456 652,468L508,612Q502,618 495,620.5Q488,623 480,623ZM240,800Q207,800 183.5,776.5Q160,753 160,720L160,640Q160,623 171.5,611.5Q183,600 200,600Q217,600 228.5,611.5Q240,623 240,640L240,720Q240,720 240,720Q240,720 240,720L720,720Q720,720 720,720Q720,720 720,720L720,640Q720,623 731.5,611.5Q743,600 760,600Q777,600 788.5,611.5Q800,623 800,640L800,720Q800,753 776.5,776.5Q753,800 720,800L240,800Z"/></symbol>
+    <symbol id="i-code" viewBox="0 0 960 960"><path d="M193,481L348,636Q359,647 359,664Q359,681 348,692Q337,703 320,703Q303,703 292,692L108,508Q102,502 99.5,495Q97,488 97,480Q97,472 99.5,465Q102,458 108,452L292,268Q304,256 320.5,256Q337,256 349,268Q361,280 361,296.5Q361,313 349,325L193,481ZM767,479L612,324Q601,313 601,296Q601,279 612,268Q623,257 640,257Q657,257 668,268L852,452Q858,458 860.5,465Q863,472 863,480Q863,488 860.5,495Q858,502 852,508L668,692Q656,704 640,703.5Q624,703 612,691Q600,679 600,662.5Q600,646 612,634L767,479Z"/></symbol>
+    <symbol id="i-arrow_forward" viewBox="0 0 960 960"><path d="M647,520L200,520Q183,520 171.5,508.5Q160,497 160,480Q160,463 171.5,451.5Q183,440 200,440L647,440L451,244Q439,232 439.5,216Q440,200 452,188Q464,177 480,176.5Q496,176 508,188L772,452Q778,458 780.5,465Q783,472 783,480Q783,488 780.5,495Q778,502 772,508L508,772Q497,783 480.5,783Q464,783 452,772Q440,760 440,743.5Q440,727 452,715L647,520Z"/></symbol>
+    <symbol id="i-arrow_back" viewBox="0 0 960 960"><path d="M313,520L509,716Q521,728 520.5,744Q520,760 508,772Q496,783 480,783.5Q464,784 452,772L188,508Q182,502 179.5,495Q177,488 177,480Q177,472 179.5,465Q182,458 188,452L452,188Q463,177 479.5,177Q496,177 508,188Q520,200 520,216.5Q520,233 508,245L313,440L760,440Q777,440 788.5,451.5Q800,463 800,480Q800,497 788.5,508.5Q777,520 760,520L313,520Z"/></symbol>
+    <symbol id="i-expand_more" viewBox="0 0 960 960"><path d="M480,598Q472,598 465,595.5Q458,593 452,587L268,403Q257,392 257,375Q257,358 268,347Q279,336 296,336Q313,336 324,347L480,503L636,347Q647,336 664,336Q681,336 692,347Q703,358 703,375Q703,392 692,403L508,587Q502,593 495,595.5Q488,598 480,598Z"/></symbol>
+    <symbol id="i-usb" viewBox="0 0 960 960"><path d="M480,880Q447,880 423.5,856.5Q400,833 400,800Q400,779 411,761Q422,743 440,732L440,640L320,640Q287,640 263.5,616.5Q240,593 240,560L240,468Q222,459 211,441Q200,423 200,400Q200,367 223.5,343.5Q247,320 280,320Q313,320 336.5,343.5Q360,367 360,400Q360,423 349,440Q338,457 320,468L320,560Q320,560 320,560Q320,560 320,560L440,560L440,240L400,240Q388,240 382,229Q376,218 384,208L464,101Q470,93 480,93Q490,93 496,101L576,208Q584,218 578,229Q572,240 560,240L520,240L520,560L640,560Q640,560 640,560Q640,560 640,560L640,480L620,480Q612,480 606,474Q600,468 600,460L600,340Q600,332 606,326Q612,320 620,320L740,320Q748,320 754,326Q760,332 760,340L760,460Q760,468 754,474Q748,480 740,480L720,480L720,560Q720,593 696.5,616.5Q673,640 640,640L520,640L520,732Q539,742 549.5,760Q560,778 560,800Q560,833 536.5,856.5Q513,880 480,880Z"/></symbol>
+    <symbol id="i-bluetooth" viewBox="0 0 960 960"><path d="M440,823L440,576L284,732Q273,743 256,743Q239,743 228,732Q217,721 217,704Q217,687 228,676L424,480L228,284Q217,273 217,256Q217,239 228,228Q239,217 256,217Q273,217 284,228L440,384L440,137Q440,119 452,107.5Q464,96 480,96Q488,96 495,99Q502,102 508,108L680,280Q686,286 688.5,293Q691,300 691,308Q691,316 688.5,323Q686,330 680,336L536,480L680,624Q686,630 688.5,637Q691,644 691,652Q691,660 688.5,667Q686,674 680,680L508,852Q502,858 495,861Q488,864 480,864Q464,864 452,852.5Q440,841 440,823ZM520,384L596,308L520,234L520,384ZM520,726L596,652L520,576L520,726Z"/></symbol>
+    <symbol id="i-file_copy" viewBox="0 0 960 960"><path d="M760,760L320,760Q287,760 263.5,736.5Q240,713 240,680L240,120Q240,87 263.5,63.5Q287,40 320,40L567,40Q583,40 597.5,46Q612,52 623,63L817,257Q828,268 834,282.5Q840,297 840,313L840,680Q840,713 816.5,736.5Q793,760 760,760ZM760,320L620,320Q595,320 577.5,302.5Q560,285 560,260L560,120L320,120Q320,120 320,120Q320,120 320,120L320,680Q320,680 320,680Q320,680 320,680L760,680Q760,680 760,680Q760,680 760,680L760,320ZM160,920Q127,920 103.5,896.5Q80,873 80,840L80,320Q80,303 91.5,291.5Q103,280 120,280Q137,280 148.5,291.5Q160,303 160,320L160,840Q160,840 160,840Q160,840 160,840L560,840Q577,840 588.5,851.5Q600,863 600,880Q600,897 588.5,908.5Q577,920 560,920L160,920ZM320,120L320,120L320,320Q320,320 320,320Q320,320 320,320L320,320L320,120L320,320Q320,320 320,320Q320,320 320,320L320,320L320,680Q320,680 320,680Q320,680 320,680L320,680Q320,680 320,680Q320,680 320,680L320,120Q320,120 320,120Q320,120 320,120Z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 960 960"><path d="M480,536L284,732Q273,743 256,743Q239,743 228,732Q217,721 217,704Q217,687 228,676L424,480L228,284Q217,273 217,256Q217,239 228,228Q239,217 256,217Q273,217 284,228L480,424L676,228Q687,217 704,217Q721,217 732,228Q743,239 743,256Q743,273 732,284L536,480L732,676Q743,687 743,704Q743,721 732,732Q721,743 704,743Q687,743 676,732L480,536Z"/></symbol>
+    <symbol id="i-open_in_new" viewBox="0 0 960 960"><path d="M200,840Q167,840 143.5,816.5Q120,793 120,760L120,200Q120,167 143.5,143.5Q167,120 200,120L440,120Q457,120 468.5,131.5Q480,143 480,160Q480,177 468.5,188.5Q457,200 440,200L200,200Q200,200 200,200Q200,200 200,200L200,760Q200,760 200,760Q200,760 200,760L760,760Q760,760 760,760Q760,760 760,760L760,520Q760,503 771.5,491.5Q783,480 800,480Q817,480 828.5,491.5Q840,503 840,520L840,760Q840,793 816.5,816.5Q793,840 760,840L200,840ZM760,256L416,600Q405,611 388,611Q371,611 360,600Q349,589 349,572Q349,555 360,544L704,200L600,200Q583,200 571.5,188.5Q560,177 560,160Q560,143 571.5,131.5Q583,120 600,120L800,120Q817,120 828.5,131.5Q840,143 840,160L840,360Q840,377 828.5,388.5Q817,400 800,400Q783,400 771.5,388.5Q760,377 760,360L760,256Z"/></symbol>
+    <symbol id="i-phone_android" viewBox="0 0 960 960"><path d="M420,800L540,800Q548,800 554,794Q560,788 560,780Q560,772 554,766Q548,760 540,760L420,760Q412,760 406,766Q400,772 400,780Q400,788 406,794Q412,800 420,800ZM280,920Q247,920 223.5,896.5Q200,873 200,840L200,120Q200,87 223.5,63.5Q247,40 280,40L680,40Q713,40 736.5,63.5Q760,87 760,120L760,840Q760,873 736.5,896.5Q713,920 680,920L280,920ZM280,720L280,840Q280,840 280,840Q280,840 280,840L680,840Q680,840 680,840Q680,840 680,840L680,720L280,720ZM280,640L680,640L680,240L280,240L280,640ZM280,160L680,160L680,120Q680,120 680,120Q680,120 680,120L280,120Q280,120 280,120Q280,120 280,120L280,160ZM280,720L280,720L280,840Q280,840 280,840Q280,840 280,840L280,840Q280,840 280,840Q280,840 280,840L280,720ZM280,160L280,120Q280,120 280,120Q280,120 280,120L280,120Q280,120 280,120Q280,120 280,120L280,160L280,160Z"/></symbol>
+    <symbol id="i-tablet" viewBox="0 0 960 960"><path d="M120,800Q87,800 63.5,776.5Q40,753 40,720L40,240Q40,207 63.5,183.5Q87,160 120,160L840,160Q873,160 896.5,183.5Q920,207 920,240L920,720Q920,753 896.5,776.5Q873,800 840,800L120,800ZM160,240L120,240Q120,240 120,240Q120,240 120,240L120,720Q120,720 120,720Q120,720 120,720L160,720L160,240ZM240,720L720,720L720,240L240,240L240,720ZM800,240L800,720L840,720Q840,720 840,720Q840,720 840,720L840,240Q840,240 840,240Q840,240 840,240L800,240ZM800,240L840,240Q840,240 840,240Q840,240 840,240L840,240Q840,240 840,240Q840,240 840,240L800,240L800,240ZM160,240L160,240L120,240Q120,240 120,240Q120,240 120,240L120,240Q120,240 120,240Q120,240 120,240L160,240Z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 960 960"><path d="M480,680Q497,680 508.5,668.5Q520,657 520,640L520,480Q520,463 508.5,451.5Q497,440 480,440Q463,440 451.5,451.5Q440,463 440,480L440,640Q440,657 451.5,668.5Q463,680 480,680ZM480,360Q497,360 508.5,348.5Q520,337 520,320Q520,303 508.5,291.5Q497,280 480,280Q463,280 451.5,291.5Q440,303 440,320Q440,337 451.5,348.5Q463,360 480,360ZM480,880Q397,880 324,848.5Q251,817 197,763Q143,709 111.5,636Q80,563 80,480Q80,397 111.5,324Q143,251 197,197Q251,143 324,111.5Q397,80 480,80Q563,80 636,111.5Q709,143 763,197Q817,251 848.5,324Q880,397 880,480Q880,563 848.5,636Q817,709 763,763Q709,817 636,848.5Q563,880 480,880ZM480,800Q614,800 707,707Q800,614 800,480Q800,346 707,253Q614,160 480,160Q346,160 253,253Q160,346 160,480Q160,614 253,707Q346,800 480,800ZM480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Z"/></symbol>
+    <symbol id="i-directions_car" viewBox="0 0 960 960"><path d="M240,760L240,780Q240,805 222.5,822.5Q205,840 180,840Q155,840 137.5,822.5Q120,805 120,780L120,494Q120,487 121,480Q122,473 124,467L199,254Q207,230 228,215Q249,200 275,200L685,200Q711,200 732,215Q753,230 761,254L836,467Q838,473 839,480Q840,487 840,494L840,780Q840,805 822.5,822.5Q805,840 780,840Q755,840 737.5,822.5Q720,805 720,780L720,760L240,760ZM232,400L728,400L686,280Q686,280 686,280Q686,280 686,280L274,280Q274,280 274,280Q274,280 274,280L232,400ZM200,480L200,480L200,680L200,680L200,480ZM300,640Q325,640 342.5,622.5Q360,605 360,580Q360,555 342.5,537.5Q325,520 300,520Q275,520 257.5,537.5Q240,555 240,580Q240,605 257.5,622.5Q275,640 300,640ZM660,640Q685,640 702.5,622.5Q720,605 720,580Q720,555 702.5,537.5Q685,520 660,520Q635,520 617.5,537.5Q600,555 600,580Q600,605 617.5,622.5Q635,640 660,640ZM200,680L760,680L760,480L200,480L200,680Z"/></symbol>
+    <symbol id="i-check_circle" viewBox="0 0 960 960"><path d="M424,552L338,466Q327,455 310,455Q293,455 282,466Q271,477 271,494Q271,511 282,522L396,636Q408,648 424,648Q440,648 452,636L678,410Q689,399 689,382Q689,365 678,354Q667,343 650,343Q633,343 622,354L424,552ZM480,880Q397,880 324,848.5Q251,817 197,763Q143,709 111.5,636Q80,563 80,480Q80,397 111.5,324Q143,251 197,197Q251,143 324,111.5Q397,80 480,80Q563,80 636,111.5Q709,143 763,197Q817,251 848.5,324Q880,397 880,480Q880,563 848.5,636Q817,709 763,763Q709,817 636,848.5Q563,880 480,880ZM480,800Q614,800 707,707Q800,614 800,480Q800,346 707,253Q614,160 480,160Q346,160 253,253Q160,346 160,480Q160,614 253,707Q346,800 480,800ZM480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Q480,480 480,480Z"/></symbol>
+  </svg>
+  <a class="skip" href="#aplicacion">Ir al contenido</a>
+  <header>
+    <div class="topbar">
+      <a class="brand" href="./" aria-label="TabRuta, inicio"><img src="./assets/icon.svg" width="34" height="34" alt="">TabRuta</a>
+      <nav aria-label="Navegación principal">
+        <a href="#aplicacion" aria-current="location">Aplicación</a>
+        <a href="#guia">Cómo conectar</a>
+        <a href="#preguntas">Ayuda</a>
+      </nav>
+      <a class="repo" aria-label="Código fuente" title="Código fuente" href="https://github.com/miguelcoxcaballero/TabRuta"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Código fuente</span></a>
+    </div>
+  </header>
+  <main>
+    <section class="app" id="aplicacion" aria-labelledby="name">
+      <div class="intro">
+        <h1 id="name">TabRuta</h1>
+        <p>Android Auto para la Galaxy&nbsp;Tab&nbsp;S8</p>
+        <span class="byline">Receptor independiente para Android</span>
+      </div>
+      <div class="appicon"><img width="180" height="180" src="./assets/icon.svg" alt=""></div>
+      <dl class="specs">
+        <div><dt>Versión</dt><dd>1.0.0</dd></div>
+        <div><dt>Tamaño</dt><dd id="size">22,3 MB</dd></div>
+        <div><dt>Requiere</dt><dd>Android 12+</dd></div>
+        <div><dt>Arquitectura</dt><dd>ARM64</dd></div>
+      </dl>
+      <div class="actions">
+        <a class="primary" id="apk" href="https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.0.0/TabRuta-1.0.0.apk"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK</a>
+        <a class="text-button" href="#guia">Cómo conectar <svg aria-hidden="true"><use href="#i-arrow_forward"/></svg></a>
+      </div>
+      <p class="note">Versión experimental. Instálala en la tablet.</p>
+    </section>
+
+    <section class="screens" aria-label="Capturas de TabRuta">
+      <div class="rail">
+        <ul id="gallery" tabindex="0" aria-label="Capturas de pantalla">
+          <li>
+            <a class="capture" href="./assets/inicio.webp" data-title="Conexión" aria-label="Ampliar captura de Conexión">
+              <img src="./assets/inicio.webp" width="2560" height="1600" alt="Elige entre USB y conexión inalámbrica." fetchpriority="high">
+            </a>
+            <span>Conexión</span>
+          </li>
+          <li>
+            <a class="capture" href="./assets/pantalla.webp" data-title="Pantalla" aria-label="Ampliar captura de Pantalla">
+              <img src="./assets/pantalla.webp" width="2560" height="1600" alt="Selecciona la calidad y el tamaño de los controles." loading="lazy">
+            </a>
+            <span>Pantalla</span>
+          </li>
+          <li>
+            <a class="capture" href="./assets/audio.webp" data-title="Audio y voz" aria-label="Ampliar captura de Audio y voz">
+              <img src="./assets/audio.webp" width="2560" height="1600" alt="Configura la música, las indicaciones y el micrófono." loading="lazy">
+            </a>
+            <span>Audio y voz</span>
+          </li>
+          <li>
+            <a class="capture" href="./assets/ayuda.webp" data-title="Ayuda" aria-label="Ampliar captura de Ayuda">
+              <img src="./assets/ayuda.webp" width="2560" height="1600" alt="Consulta cómo conectar el teléfono y revisa los permisos." loading="lazy">
+            </a>
+            <span>Ayuda</span>
+          </li>
+          <li>
+            <a class="capture" href="./assets/noche.webp" data-title="Tema oscuro" aria-label="Ampliar captura de Tema oscuro">
+              <img src="./assets/noche.webp" width="2560" height="1600" alt="Los colores de TabRuta se adaptan al tema de Android." loading="lazy">
+            </a>
+            <span>Tema oscuro</span>
+          </li>
+        </ul>
+        <button class="prev gallery-control" aria-label="Capturas anteriores" aria-controls="gallery" hidden><svg aria-hidden="true"><use href="#i-arrow_back"/></svg></button>
+        <button class="next gallery-control" aria-label="Capturas siguientes" aria-controls="gallery" hidden><svg aria-hidden="true"><use href="#i-arrow_forward"/></svg></button>
+      </div>
+    </section>
+
+    <div class="sections">
+      <div class="overview">
+        <h2>Acerca de esta aplicación</h2>
+        <p>Conecta tu móvil Android y usa la pantalla táctil de la Tab S8 para ver tus mapas, controlar la música y hablar con el asistente. Las aplicaciones compatibles se ejecutan en el teléfono.</p>
+        <p>La imagen se adapta a la pantalla de 2560 × 1600 de la tablet. En <strong>Pantalla</strong> puedes ajustar la calidad del vídeo. En <strong>Audio y voz</strong> puedes elegir dónde escuchar la música y las indicaciones.</p>
+      </div>
+      <section id="guia" aria-labelledby="connect">
+        <h2 id="connect">Cómo conectar el teléfono</h2>
+        <p>Actualiza Android Auto en el móvil y abre TabRuta en la tablet. Configura la conexión con el vehículo parado.</p>
+        <div class="selector" aria-label="Método de conexión" role="tablist" hidden>
+          <button id="tab-usb" role="tab" aria-selected="true" aria-controls="cable"><svg aria-hidden="true"><use href="#i-usb"/></svg>Por USB</button>
+          <button id="tab-wifi" role="tab" aria-selected="false" aria-controls="aire" tabindex="-1"><svg aria-hidden="true"><use href="#i-bluetooth"/></svg>Sin cables</button>
+        </div>
+    <div id="cable" class="steps" role="tabpanel" aria-labelledby="tab-usb">
+      <h3 class="fallback">Por USB</h3>
+      <ol>
+        <li><h3>Abre TabRuta</h3><p>En la tablet, pulsa <strong>Por USB</strong>. El micrófono permite usar el asistente. Puedes omitirlo si solo quieres ver la pantalla y escuchar audio.</p></li>
+        <li><h3>Conecta el cable</h3><p>Usa un cable USB-C de datos. La tablet debe controlar la conexión. Si el móvil carga la tablet, prueba un adaptador OTG en la Tab S8.</p></li>
+        <li><h3>Acepta la proyección</h3><p>Desbloquea el móvil y elige Android Auto. Autoriza el acceso USB en la tablet y completa los pasos del móvil.</p></li>
+      </ol>
+    </div>
+    <div id="aire" class="steps" role="tabpanel" aria-labelledby="tab-wifi">
+      <h3 class="fallback">Sin cables</h3>
+      <ol>
+        <li><h3>Activa Bluetooth y Wi-Fi</h3><p>Enciende Bluetooth y Wi-Fi en ambos dispositivos. En la tablet, abre TabRuta y pulsa <strong>Sin cables</strong>.</p></li>
+        <li><h3>Vincula el móvil</h3><p>Permite los dispositivos cercanos. Empareja la tablet con el móvil por Bluetooth y confirma el código en las dos pantallas.</p></li>
+        <li><h3>Elige tu teléfono</h3><p>Vuelve a <strong>Sin cables</strong> y selecciona el móvil. Acepta Android Auto en él. La app prepara el enlace de vídeo por Wi-Fi Direct.</p></li>
+      </ol>
+    </div>
+
+        <a class="text-button support-link" href="#alternativa">Conectar por IP <svg aria-hidden="true"><use href="#i-arrow_forward"/></svg></a>
+      </section>
+      <section id="preguntas" aria-labelledby="help">
+        <h2 id="help">Ayuda</h2>
+        <div class="questions">
+        <details><summary>¿Cómo instalo y verifico la APK?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>Descarga el archivo en la Tab S8. Ábrelo en Mis archivos y, si Android lo pide, permite la instalación desde esa aplicación. Puedes retirar el permiso después. Respeta las advertencias de seguridad de tu dispositivo.</p>
+          <p>Comprueba que el paquete es <code>io.github.miguelcoxcaballero.tabruta</code>. El archivo y su huella están en <a href="https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.0.0">GitHub Releases</a>.</p>
+          <div class="integrity"><span>SHA-256 de la APK</span><code id="digest">4a13694a77e6f1004c1436a0d283d8336910d04c276614de33feedd0ac54c3d9</code><button type="button" id="copy" hidden>Copiar huella</button></div>
+        </details>
+        <details><summary>¿Qué calidad de imagen puedo esperar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>La Tab S8 de 11 pulgadas tiene 2560 × 1600 píxeles. TabRuta usa el área completa y adapta los toques al vídeo recibido. El móvil decide la resolución y la frecuencia finales. El perfil automático puede solicitar 1440p a 60 fps si el equipo y la conexión lo admiten.</p>
+          <p>Si la pantalla queda negra o hay saltos, abre <strong>Pantalla</strong>, selecciona 1080p o 720p con H.264 y vuelve a conectar el teléfono. En Android 16, gira la tablet y maximiza TabRuta para usar todo el panel.</p>
+        </details>
+        <details><summary>¿Dónde se oyen la música y las llamadas?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>En <strong>Audio y voz</strong> puedes enviar música e indicaciones a la salida multimedia de la tablet, dejar solo las indicaciones o mantener el audio en el móvil. Usa <strong>Probar sonido</strong> para revisar el volumen.</p>
+          <p>Las llamadas dependen del perfil manos libres Bluetooth. Si la tablet no lo ofrece, el audio puede quedarse en el móvil o salir por el manos libres del coche.</p>
+        </details>
+        <details id="alternativa"><summary>¿Y si el móvil no se conecta por Bluetooth?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>Empieza con el cable. Si prefieres conectar por IP, usa una red privada de confianza o el punto de acceso del móvil. En los ajustes de Android Auto del móvil, toca <strong>Versión</strong> diez veces y activa el servidor de la unidad principal en el menú ⋮, si está disponible.</p>
+          <p>En la tablet, abre <strong>Ayuda → Conectar por IP del móvil → Abrir lista</strong>. Añade la IP del teléfono y pulsa conectar. Detén el servidor al terminar.</p>
+        </details>
+        <details><summary>¿Qué permisos tengo que aceptar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>Para el cable, autoriza el acceso USB al móvil. Para conectarte sin cables, permite los dispositivos cercanos. En Android 12 también hace falta la ubicación precisa para detectar redes Wi-Fi Direct.</p>
+          <p>El micrófono permite hablar con el asistente y las notificaciones muestran los controles de sesión. Puedes omitir ambos y revisar los permisos en <strong>Ayuda → Diagnóstico y permisos</strong>.</p>
+        </details>
+        <details><summary>¿Qué aplicaciones puedo usar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>Solo aparecen las apps y funciones que Android Auto permite en tu móvil. TabRuta es un receptor independiente. Necesitas un móvil compatible y, para el modo inalámbrico, soporte de Android Auto inalámbrico y Wi-Fi de 5 GHz.</p>
+          <p>La compatibilidad completa con una Tab S8 física y tu modelo de teléfono todavía está pendiente de comprobación.</p>
+        </details>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="viewer" aria-labelledby="image-title">
+    <div class="viewer">
+      <div class="caption"><strong id="image-title">Capturas</strong><span id="counter"></span>
+        <button class="dismiss" aria-label="Cerrar"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="picture">
+        <button class="prev" aria-label="Imagen anterior"><svg aria-hidden="true"><use href="#i-arrow_back"/></svg></button>
+        <img id="large" src="./assets/inicio.webp" width="2560" height="1600" alt="">
+        <button class="next" aria-label="Imagen siguiente"><svg aria-hidden="true"><use href="#i-arrow_forward"/></svg></button>
+      </div>
+    </div>
+  </dialog>
+  <footer>
+    <div>
+      <p>TabRuta se basa en <a href="https://github.com/andreknieriem/open-headunit">Open Headunit</a> y se distribuye con licencia <a href="https://github.com/miguelcoxcaballero/TabRuta/blob/main/LICENSE">AGPL v3</a>.</p>
+      <p>Android Auto es una marca de Google LLC. TabRuta es un proyecto independiente, sin afiliación con Google o Samsung.</p>
+    </div>
+  </footer>
+</body>
+</html>
