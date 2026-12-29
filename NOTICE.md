@@ -1,6 +1,6 @@
 # Créditos y licencias
 
-TabRuta 1.1.0 es una adaptación independiente del 29 de diciembre de 2026.
+TabRuta 1.1.1 es una adaptación independiente del 29 de diciembre de 2026.
 Se distribuye con el código fuente bajo GNU AGPL v3 y sin garantía. Consulta
 [LICENSE](LICENSE) y el [aviso de Michael A. Reid](COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt).
 

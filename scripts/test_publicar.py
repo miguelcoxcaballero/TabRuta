@@ -29,6 +29,19 @@ class PublicarTest(unittest.TestCase):
         for file in files:
             (self.src / file).parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(project / file, self.src / file)
+        # Always exercise an upgrade, even when the checkout already advertises this build.
+        # The real catalog in main and the signed assets are never changed by the test.
+        self.previous = {
+            "version": "1.0.0", "versionCode": 1,
+            "apkUrl": f"https://github.com/{pub.REPO}/releases/download/v1.0.0/TabRuta-1.0.0.apk",
+            "apkSha256": "1" * 64, "apkSizeBytes": 123,
+            "changelog": "Primera versión", "releasedAt": "2026-01-01T00:00:00+00:00",
+        }
+        for channel in ("A", "B"):
+            versions = [self.previous] if channel == "A" else []
+            state = {"schemaVersion": 1, "channel": channel, "releases": versions,
+                     "latest": versions[0] if versions else None}
+            (self.src / f"updates/{channel}.json").write_text(json.dumps(state), encoding="utf-8")
         self.git("git", "add", "--", "example", *files, cwd=self.src)
         self.git("git", "-c", "user.name=Pruebas", "-c", "user.email=pruebas@example.invalid",
                  "commit", "--only", "--quiet", "-m", "Inicio de la prueba", "--", "example", *files, cwd=self.src)
@@ -116,7 +129,7 @@ class PublicarTest(unittest.TestCase):
         self.assertEqual(self.sums[pub.APK], a["latest"]["apkSha256"])
         self.assertEqual(self.downloads + pub.APK, a["latest"]["apkUrl"])
         self.assertEqual(len(self.download), a["latest"]["apkSizeBytes"])
-        self.assertEqual([a["latest"]], a["releases"])
+        self.assertEqual([a["latest"], self.previous], a["releases"])
         b = json.loads(self.git("git", "show", "main:updates/B.json", cwd=self.remote))
         self.assertIsNone(b["latest"])
         self.writes.clear()
@@ -140,6 +153,19 @@ class PublicarTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "otro historial"):
             self.publish()
         self.assertEqual([], self.writes)
+
+    def test_publishes_next_build_on_top_of_its_exact_parent(self):
+        self.repo = {"full_name": pub.REPO, "private": False, "permissions": {"push": True}}
+        self.git("git", "push", self.remote.as_uri(), "HEAD:refs/heads/main", cwd=self.src)
+        old = self.commit
+        (self.src / "example").write_text("TabRuta actualizada", encoding="utf-8")
+        self.git("git", "add", "--", "example", cwd=self.src)
+        self.git("git", "-c", "user.name=Pruebas", "-c", "user.email=pruebas@example.invalid",
+                 "commit", "--only", "--quiet", "-m", "Versión siguiente", "--", "example", cwd=self.src)
+        self.commit = self.git("git", "rev-parse", "HEAD", cwd=self.src)
+        self.publish()
+        self.assertEqual(["push", "release", "push", "pages"], self.writes)
+        self.assertEqual(old, self.git("git", "rev-parse", "main~2", cwd=self.remote))
 
     def test_preserves_existing_release_and_other_pages_configuration(self):
         self.publish()

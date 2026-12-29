@@ -28,9 +28,26 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 
+/** On Android 11 the package installer grants the AndroidX permission declared with
+ * signature protection. Robolectric does not grant own-package signature permissions. */
+@org.robolectric.annotation.Implements(App::class, maxSdk = 32, isInAndroidSdk = false)
+class SignedApplicationShadow : org.robolectric.shadows.ShadowApplication() {
+    @org.robolectric.annotation.RealObject
+    private lateinit var actual: App
+
+    @org.robolectric.annotation.Implementation
+    fun onCreate() {
+        val name = actual.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        val info = actual.packageManager.getPermissionInfo(name, 0)
+        check(info.protection == android.content.pm.PermissionInfo.PROTECTION_SIGNATURE)
+        grantPermissions(name)
+        org.robolectric.shadow.api.Shadow.directlyOn<Any?, App>(actual, App::class.java, "onCreate")
+    }
+}
+
 /** Exercise the real application, launcher, navigation host, home fragment and settings. */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = App::class, sdk = [35], qualifiers = "es-rES-sw800dp-w1280dp-h800dp-land-xhdpi")
+@Config(application = App::class, shadows = [SignedApplicationShadow::class], sdk = [35], qualifiers = "es-rES-sw800dp-w1280dp-h800dp-land-xhdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LaunchTest {
@@ -160,7 +177,8 @@ class LaunchTest {
     }
 
     @Suppress("DEPRECATION")
-    @Test fun listARealBondAndFilterAudioBeforeStartingWireless() = withLauncher { owner, home, settings ->
+    @Test @Config(sdk = [30, 35, 36])
+    fun listARealBondAndFilterAudioBeforeStartingWireless() = withLauncher { owner, home, settings ->
         TabletProfile.accept(owner, settings)
         val permissions = TabletProfile.permissions(owner, settings, Link.WIRELESS)
         shadowOf(owner.application).grantPermissions(*permissions.toTypedArray())
@@ -182,9 +200,11 @@ class LaunchTest {
         home.press("Sin cables")
         assertTrue(home.showingWireless)
         assertTrue(home.label("Galaxy S24 Ultra").isShown)
+        assertTrue(home.label("Buscar otro móvil").isShown)
+        assertTrue(home.label("Volver").isShown)
         assertFalse(home.all().filterIsInstance<TextView>().any { it.text.contains("Buds") })
         assertFalse(settings.showsWifi())
-        home.preview("moviles")
+        if (android.os.Build.VERSION.SDK_INT == 35) home.preview("moviles")
         home.press("Galaxy S24 Ultra")
         assertEquals(handset.address, WirelessSession.state.value.phone?.address)
         assertEquals(listOf(handset.address), settings.nativePhonesList)
@@ -194,6 +214,70 @@ class LaunchTest {
         assertFalse(home.showingWireless)
         assertFalse(settings.showsWifi())
         assertEquals(LinkStep.IDLE, WirelessSession.state.value.step)
+    }
+
+    @Test @Config(sdk = [30, 36], qualifiers = "es-rES-sw384dp-w384dp-h812dp-port-xhdpi")
+    fun phoneHelperShowsActionsBeforeGrantAndWhileAwaitingTheTablet() {
+        Robolectric.buildActivity(PhoneAssistActivity::class.java).setup().use { controller ->
+            val owner = controller.get()
+            val root = owner.window.decorView
+            shadowOf(owner.application).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+            controller.pause().resume()
+            settle()
+            assertTrue(root.label("Ayudar a mi tablet").isShown)
+            assertTrue(root.label("Continuar").isShown)
+            assertTrue(root.label("Volver").isShown)
+            root.press("Continuar")
+            val permissions = requireNotNull(shadowOf(owner).lastRequestedPermission).requestedPermissions
+            assertTrue(Manifest.permission.ACCESS_FINE_LOCATION in permissions)
+            assertEquals(android.os.Build.VERSION.SDK_INT >= 31, Manifest.permission.BLUETOOTH_CONNECT in permissions)
+            root.press("Volver")
+            assertTrue(owner.isFinishing)
+        }
+    }
+
+    @Test fun showEachStageOfTheLinkAndRecoverFromCallsOnly() = withLauncher { _, home, _ ->
+        var retries = 0
+        val pane = WirelessPanel(home, {}, {}, {}, {}, {}, { retries++ }, {}, {}, {}, {})
+        val handset = PhoneItem("7A:03:22:11:AC:04", "Galaxy S24 Ultra", true)
+        pane.open()
+        val cases = listOf(
+            LinkStep.WAITING to "Contactando con",
+            LinkStep.CALLS_HINT to "Conectado para llamadas",
+            LinkStep.ANSWERED to "Android Auto ha respondido",
+            LinkStep.SENDING to "Enviando la red",
+            LinkStep.JOINING to "Esperando que",
+            LinkStep.RECOVERING to "Retomando",
+            LinkStep.SECURING to "Iniciando Android Auto"
+        )
+        for ((stage, text) in cases) {
+            pane.progress(LinkState(handset, stage))
+            settle()
+            val labels = home.all().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+            assertTrue(stage.name, labels.any { it.contains(text) })
+            assertTrue(stage.name, labels.none { it == "Teléfono conectado" })
+            assertTrue(stage.name, labels.none { it.contains(handset.address) })
+            if (stage == LinkStep.CALLS_HINT || stage == LinkStep.RECOVERING) {
+                if (stage == LinkStep.CALLS_HINT) home.preview("llamadas")
+                home.press("Volver a intentar")
+            } else assertFalse(stage.name, "Volver a intentar" in labels)
+            if (stage == LinkStep.JOINING) home.preview("enlace")
+        }
+        assertEquals(2, retries)
+    }
+
+    @Test fun failedLinkOffersWorkingRetryAndAssistanceActions() = withLauncher { _, home, _ ->
+        var result = ""
+        val pane = WirelessPanel(home, {}, {}, {}, {}, {}, { result = "retry" }, { result = "help" },
+            { result = "other" }, { result = "usb" }, { result = "back" })
+        pane.open()
+        pane.progress(LinkState(PhoneItem("7A:03:22:11:AC:04", "Galaxy S24 Ultra", true),
+            LinkStep.FAILED, detail = "Sin red", offerAssist = true))
+        for ((title, event) in listOf("Volver a intentar" to "retry", "Completar desde el móvil" to "help",
+            "Usar el punto de acceso del móvil" to "other", "Por USB" to "usb", "Volver" to "back")) {
+            home.press(title)
+            assertEquals(event, result)
+        }
     }
 
     @Suppress("DEPRECATION")

@@ -74,7 +74,7 @@ class TabletHomeTest {
         assertTrue(settings.showsUsb())
     }
 
-    @Test @Config(sdk = [31, 36])
+    @Test @Config(sdk = [30, 31, 36])
     fun firstUseRequestsOnlyThePermissionsForTheSelectedConnection() {
         val settings = Settings(context)
         TabletProfile.install(context, settings)

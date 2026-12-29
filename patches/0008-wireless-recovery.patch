@@ -1,0 +1,33 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/NativeAaHandshakeManager.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/nativeaa/NativeAaHandshakeManager.kt
+@@ -1232,6 +1232,10 @@
+     // ACL_CONNECTED broadcast that re-triggers AapService's BT auto-start re-arm; callers
+     // deciding whether it's safe to force-reinit should check this instead of isActive() alone.
+     fun isAttemptInFlight(): Boolean = enablingAndroidBluetooth || isHandshakeInFlight() || pokeAttemptInFlight || isHandoffSettling()
++
++    /** TabRuta observes this state without replacing a pending HFP or AA exchange. */
++    internal fun selectedWakeRunning(): Boolean = manualPokeInFlight || isAttemptInFlight()
++    internal fun canResumeSelectedPhone(): Boolean = !isSelectionCanceled && wakesPhone()
+ 
+     fun isMeasuringDaemon(): Boolean = measuringDaemon
+ 
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/WifiLauncherNative.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/WifiLauncherNative.kt
+@@ -441,6 +441,7 @@
+     fun rearmAfterSessionEnd(wakePhone: Boolean) {
+         handshakeManager?.noteSessionEnded(wakePhone)
+         reopenListeners()
++        if (wakePhone) com.andrerinas.openheadunit.tabruta.WirelessSession.observeReturn(this)
+     }
+ 
+     /**
+@@ -509,7 +510,8 @@
+         ssid: String, psk: String, ip: String, bssid: String, identity: GroupIdentityStability,
+     ) {
+         val commManager = App.provide(service).commManager
+-        if (settings.wifiConnectionMode != WifiLauncherMode.NATIVE || psk.isBlank()) return
++        if (settings.wifiConnectionMode != WifiLauncherMode.NATIVE ||
++            !NativeCredentialsPolicy.isUsablePassphrase(psk) || ip.isBlank()) return
+         handshakeManager?.updateWifiCredentials(ssid, psk, ip, bssid, identity)
+         if (com.andrerinas.openheadunit.tabruta.WirelessSession.ready(this)) return
+ 

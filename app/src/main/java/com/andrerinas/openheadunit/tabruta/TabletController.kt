@@ -126,6 +126,11 @@ class TabletController(
         )
         val owner = host.viewLifecycleOwner
         updates = TabletUpdates(host.requireActivity()).also { owner.lifecycle.addObserver(it) }
+        owner.lifecycle.addObserver(TabletRejoin(ctx.applicationContext) {
+            val home = screen
+            home != null && home.destination == Destination.CONNECT && !home.showingWireless &&
+                !openingRadio && !usbSeen && pending == null && popup?.isShowing != true
+        })
         owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 WirelessSession.state.collect { p ->
@@ -196,7 +201,8 @@ class TabletController(
         usbSeen = found
         if (App.provide(ctx).commManager.isConnected) {
             WirelessSession.success()
-            if (screen?.showingWireless == true) screen?.showConnection()
+            if (screen?.showingWireless == true && WirelessSession.state.value.step == LinkStep.IDLE)
+                screen?.showConnection()
         }
         updates?.idle(screen?.showingWireless != true && !App.provide(ctx).commManager.isBusy)
         screen?.update(decision, found, settings)
@@ -218,7 +224,9 @@ class TabletController(
             confirm(
                 "Configura la tablet con el vehículo parado",
                 "Fíjala sin tapar la vista y respeta las normas de circulación. TabRuta es un receptor independiente, sin certificación de Google.\n\n" +
-                    (if (link == Link.WIRELESS) "Dispositivos cercanos permite vincular el móvil. Android puede pedir ubicación precisa para reconocer la red Wi-Fi. TabRuta no consulta tu posición GPS.\n\n" else "") +
+                    (if (link != Link.WIRELESS) "" else if (Build.VERSION.SDK_INT < 31)
+                        "Android 11 pide ubicación precisa para buscar el móvil y crear la red Wi-Fi. TabRuta no consulta tu posición GPS.\n\n"
+                    else "Dispositivos cercanos permite vincular el móvil. Android puede pedir ubicación precisa para reconocer la red Wi-Fi. TabRuta no consulta tu posición GPS.\n\n") +
                     "El micrófono y las notificaciones son opcionales.",
                 "Aceptar y continuar"
             ) {
@@ -252,7 +260,7 @@ class TabletController(
                 disableWireless()
                 if (usbSeen) usb() else confirm(
                     "Conecta un cable de datos",
-                    "Desbloquea el móvil y conéctalo al USB-C de la Tab S8. En las preferencias USB, la tablet debe controlar la conexión. Elige Android Auto en el móvil y acepta el permiso en la tablet.\n\nSi no se detecta, prueba otro cable o un adaptador OTG en la tablet.",
+                    "Desbloquea el móvil y conéctalo al USB-C de la tablet. En las preferencias USB, la tablet debe controlar la conexión. Elige Android Auto en el móvil y acepta el permiso en la tablet.\n\nSi no se detecta, prueba otro cable o un adaptador OTG en la tablet.",
                     "Buscar por USB", usb
                 )
             }
@@ -274,8 +282,12 @@ class TabletController(
         }
         val missing = TabletProfile.requiredRadioPermissions(Build.VERSION.SDK_INT).filterNot(::granted)
         if (missing.isNotEmpty()) {
-            val more = if (Build.VERSION.SDK_INT < 33) " y Ubicación precisa" else ""
-            confirm("Revisa los permisos", "Permite Dispositivos cercanos$more para buscar tu móvil. También puedes usar un cable de datos.",
+            val required = when {
+                Build.VERSION.SDK_INT < 31 -> "Ubicación precisa"
+                Build.VERSION.SDK_INT < 33 -> "Dispositivos cercanos y Ubicación precisa"
+                else -> "Dispositivos cercanos"
+            }
+            confirm("Revisa los permisos", "Permite $required para buscar tu móvil. También puedes usar un cable de datos.",
                 "Abrir ajustes") {
                 configureRadio(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
             }
@@ -308,6 +320,7 @@ class TabletController(
         val retry = selectedForRetry
         selectedForRetry = null
         if (retry != null && runCatching { adapter.bondedDevices.any { it.address == retry.address } }.getOrDefault(false)) {
+            if (WirelessSession.isJoining()) return
             WirelessSession.start(ctx, retry, retryAssist)
             return
         }

@@ -6,7 +6,10 @@ import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeStrategy
 import com.andrerinas.openheadunit.utils.ConnectionIssue
 import java.security.SecureRandom
 
-internal enum class LinkStep { IDLE, STARTING, CHECKING, SWITCHING, WAITING, ASSISTING, FAILED }
+internal enum class LinkStep {
+    IDLE, STARTING, CHECKING, SWITCHING, WAITING, CALLS_HINT, ANSWERED, SENDING,
+    JOINING, RECOVERING, SECURING, ASSISTING, FAILED
+}
 
 internal data class LinkState(
     val phone: PhoneItem? = null,
@@ -27,6 +30,19 @@ internal object WirelessPolicy {
         ConnectionIssue.HOTSPOT_CONFIG_UNREADABLE
     )
     val handled = directFailures + localFailures
+
+    /** A saved phone is a single, previously projected device still bonded to this tablet.
+     * The engine owns Bluetooth wake and honours a cancellation by the user or the phone.
+     */
+    fun autoTarget(
+        working: String?, chosen: String?, onlyListed: Boolean, listed: List<String>,
+        bonded: Set<String>, wirelessArmed: Boolean, permitted: Boolean, busy: Boolean, paused: Boolean
+    ): String? {
+        if (!wirelessArmed || !permitted || busy || paused || !onlyListed) return null
+        val target = working?.takeIf { it.isNotBlank() } ?: return null
+        if (!target.equals(chosen, true) || !target.equals(listed.singleOrNull(), true)) return null
+        return bonded.singleOrNull { it.equals(target, true) }
+    }
 
     /** Never bounce between transports, never move an active phone, never turn on tethering. */
     fun routes(

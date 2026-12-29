@@ -8,7 +8,7 @@ plugins {
 android {
     compileSdk = 36
     namespace = "com.andrerinas.openheadunit.contract"
-    defaultConfig { minSdk = 31 }
+    defaultConfig { minSdk = 30 }
     sourceSets["main"].setRoot("../.engine/src/contract/src/main")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8

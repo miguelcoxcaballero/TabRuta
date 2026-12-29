@@ -9,14 +9,18 @@ que tengas habilitadas. Conecta solo tu propio móvil y usa una red privada.
 | USB | Android pide autorizar el dispositivo para intercambiar vídeo, sonido y controles. |
 | Bluetooth y dispositivos cercanos | Vinculación y detección del móvil para iniciar el modo inalámbrico. |
 | Wi-Fi, red e Internet | Wi-Fi Direct, punto de acceso local y conexión TCP con el servidor del móvil. Consulta de actualizaciones en GitHub. |
-| Ubicación | Android puede exigir la ubicación activa y el acceso preciso para identificar la red local en Android 12 y versiones posteriores. La ayuda de vinculación no pide coordenadas GPS. Para navegar se usa por defecto la posición del móvil. |
+| Ubicación | Android puede exigir la ubicación activa y el acceso preciso para identificar la red local desde Android 11. La ayuda de vinculación no pide coordenadas GPS. Para navegar se usa por defecto la posición del móvil. |
 | Micrófono | Audio en directo hacia el móvil cuando solicita entrada de voz. Se puede desactivar en Audio y voz. |
 | Notificaciones y servicio en primer plano | Mantienen la conexión visible y permiten controlar la sesión y la reproducción. |
 | Audio y pantalla activa | Reproducción multimedia, gestión de foco de audio y pantalla encendida durante la proyección. |
-
 | Instalación de aplicaciones | El instalador de Android confirma la actualización elegida. Puedes retirar el permiso de instalar aplicaciones desconocidas en Ajustes. |
 
 La búsqueda de teléfonos solo se inicia desde la pantalla de conexión.
+Con el receptor inalámbrico activo, la app recuerda el teléfono que ya llegó
+a proyectar y la red que funcionó. Al volver a la app o recuperarse las radios,
+comprueba que ese teléfono sigue vinculado. El aviso de que hay una conexión
+Bluetooth por sí solo no autoriza a un dispositivo nuevo. Usa Pausar Wi-Fi
+para interrumpir la espera de la tablet.
 La ayuda opcional del móvil usa el canal Bluetooth vinculado para comprobar
 el nombre de la red de TabRuta y devolver su dirección Wi-Fi. El asistente
 descarta resultados ajenos y no comparte listas de redes, posiciones ni la clave

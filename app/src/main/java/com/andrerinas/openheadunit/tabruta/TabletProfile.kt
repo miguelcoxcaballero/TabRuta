@@ -11,7 +11,7 @@ import com.andrerinas.openheadunit.utils.SystemOptimizer
 
 /** Profiles describe preferred input, never a promise about the phone's encoder. */
 enum class Picture(val title: String, val size: Settings.Resolution, val codec: String, val fps: Int) {
-    BALANCED("Recomendada · 1080p", Settings.Resolution._1920x1080, "H.264", 60),
+    BALANCED("Equilibrada · 1080p", Settings.Resolution._1920x1080, "H.264", 60),
     COOL("Menos consumo · 720p", Settings.Resolution._1280x720, "H.264", 60),
     SHARP("Máxima nitidez · 1440p", Settings.Resolution._2560x1440, "H.265", 60),
     ADAPTIVE("Automática", Settings.Resolution.AUTO, "Auto", 60),
@@ -46,6 +46,15 @@ object TabletProfile {
     private const val MIC_PROMPT = "mic-prompted"
     private const val NOTICE_PROMPT = "notice-prompted"
 
+    /** First boot only. These Galaxy tablets have 60 Hz panels and older mobile decoders. */
+    fun initialPicture(model: String): Picture {
+        val name = model.uppercase(java.util.Locale.ROOT)
+        return if (listOf("SM-T720", "SM-T725", "SM-T727", "SM-P610", "SM-P615", "SM-P617",
+                "SM-P613", "SM-P619", "SM-P620", "SM-P625", "SM-P627").any(name::startsWith)) {
+            Picture.COOL
+        } else Picture.BALANCED
+    }
+
     fun install(context: Context, s: Settings) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val revision = prefs.getInt(REVISION, 0)
@@ -59,8 +68,9 @@ object TabletProfile {
             }
             if (Picture.current(s) == Picture.ADAPTIVE) {
                 val largeControls = s.dpiPixelDensity > 0
-                Picture.BALANCED.applyTo(s)
-                if (largeControls) s.dpiPixelDensity = 265
+                val preset = initialPicture(Build.MODEL)
+                preset.applyTo(s)
+                if (largeControls) s.dpiPixelDensity = if (preset == Picture.COOL) 210 else 265
             } else {
                 s.debugVideoLowLatency = s.fpsLimit == 60
             }
@@ -75,7 +85,7 @@ object TabletProfile {
         s.displaySizePreset = SystemOptimizer.DisplaySizePreset.LARGE_11_PLUS.name
         s.viewMode = Settings.ViewMode.SURFACE
         s.videoFitMode = Settings.VideoFitMode.FILL
-        Picture.BALANCED.applyTo(s)
+        initialPicture(Build.MODEL).applyTo(s)
         s.enableAudioSink = true
         s.mapsAudioOnly = false
         s.useHeadUnitMicrophone = true
@@ -117,9 +127,11 @@ object TabletProfile {
     }
 
     fun wirelessPermissions(sdk: Int): List<String> = buildList {
-        add(Manifest.permission.BLUETOOTH_CONNECT)
-        add(Manifest.permission.BLUETOOTH_SCAN)
-        add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        if (sdk >= 31) {
+            add(Manifest.permission.BLUETOOTH_CONNECT)
+            add(Manifest.permission.BLUETOOTH_SCAN)
+            add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        }
         if (sdk >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
         // Android 13+ moved P2P to Nearby devices. Looking up the active group's Wi-Fi
         // beacon when a vendor redacts its address still uses the location permission.

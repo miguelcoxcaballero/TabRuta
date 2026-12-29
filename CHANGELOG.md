@@ -1,3 +1,11 @@
+# TabRuta 1.1.1
+
+- Reintenta el enlace del último móvil que llegó a proyectar cuando vuelves a la app o recuperas Bluetooth y Wi-Fi.
+- Distingue manos libres, respuesta de Android Auto, conexión Wi-Fi e inicio de la proyección. Protege las conexiones en curso y ofrece otra red si falla la primera.
+- Vuelven a aparecer los botones de búsqueda, cancelación, ayuda y reintento.
+- Compatibilidad con Android 11 y permisos Bluetooth de la Galaxy Tab S5e.
+- Perfil de 720p a 60 fps para la S5e y la S6 Lite en la primera instalación.
+
 # TabRuta 1.1.0
 
 - Elige el móvil desde la tablet. Los auriculares y altavoces quedan fuera de la lista de teléfonos.

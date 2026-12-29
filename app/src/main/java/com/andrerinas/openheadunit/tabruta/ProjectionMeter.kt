@@ -87,8 +87,12 @@ internal object ProjectionMeter {
             // Match the projected stream. Leave refresh selection to Android if changing
             // the mode would blank the display, or if the surface has just been retired.
             try {
-                surface.setFrameRate(fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
-                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    surface.setFrameRate(fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                        Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+                } else {
+                    surface.setFrameRate(fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                }
             } catch (_: RuntimeException) { /* optional compositor hint */ }
         }
     }

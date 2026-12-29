@@ -51,16 +51,16 @@
       </div>
       <div class="appicon"><img width="180" height="180" src="./assets/icon.svg" alt=""></div>
       <dl class="specs">
-        <div><dt>Versión</dt><dd>1.1.0</dd></div>
-        <div><dt>Tamaño</dt><dd id="size">22,4 MB</dd></div>
-        <div><dt>Requiere</dt><dd>Android 12+</dd></div>
+        <div><dt>Versión</dt><dd>1.1.1</dd></div>
+        <div><dt>Tamaño</dt><dd id="size">22,5 MB</dd></div>
+        <div><dt>Requiere</dt><dd>Android 11+</dd></div>
         <div><dt>Arquitectura</dt><dd>ARM64</dd></div>
       </dl>
       <div class="actions">
-        <a class="primary" id="apk" href="https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.0/TabRuta-1.1.0.apk"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK</a>
+        <a class="primary" id="apk" href="https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.1/TabRuta-1.1.1.apk"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK</a>
         <a class="text-button" href="#guia">Cómo conectar <svg aria-hidden="true"><use href="#i-arrow_forward"/></svg></a>
       </div>
-      <p class="note">Instálala en la tablet. Si usas la 1.0.0, elige Actualizar.</p>
+      <p class="note">Instálala en la tablet. Si ya usas TabRuta, pulsa Actualizar.</p>
     </section>
 
     <section class="screens" aria-label="Capturas de TabRuta">
@@ -112,7 +112,7 @@
       <div class="overview">
         <h2>Acerca de esta aplicación</h2>
         <p>Conecta tu móvil Android y usa la pantalla táctil de la Tab S8 para ver tus mapas, controlar la música y hablar con el asistente. Las aplicaciones compatibles se ejecutan en el teléfono.</p>
-        <p>La tablet adapta el vídeo a los 2560 × 1600 píxeles de la pantalla. Empieza con 1080p a 60 fps. Si se calienta el móvil, prueba <strong>Pantalla → Menos consumo</strong> para reducir la resolución a 720p manteniendo el objetivo de 60 fps.</p>
+        <p>La tablet adapta el vídeo a los 2560 × 1600 píxeles de la pantalla. En la Tab S8 solicita 1080p a 60 fps. Si se calienta el móvil, prueba <strong>Pantalla → Menos consumo</strong> para reducir la resolución a 720p manteniendo el objetivo de 60 fps.</p>
       </div>
       <section id="guia" aria-labelledby="connect">
         <h2 id="connect">Cómo conectar el teléfono</h2>
@@ -133,8 +133,8 @@
       <h3 class="fallback">Sin cables</h3>
       <ol>
         <li><h3>Abre Bluetooth en el móvil</h3><p>Activa el Wi-Fi y el Bluetooth de ambos equipos. Deja abierto <strong>Ajustes → Conexiones → Bluetooth</strong> en el móvil para que la tablet pueda encontrarlo.</p></li>
-        <li><h3>Elige tu móvil en la tablet</h3><p>En TabRuta, pulsa <strong>Sin cables</strong>. Permite los dispositivos cercanos y la ubicación precisa. Toca tu móvil y confirma el código en las dos pantallas.</p></li>
-        <li><h3>Acepta Android Auto</h3><p>Mantén el teléfono desbloqueado. TabRuta prepara el enlace Wi-Fi y prueba otra red local si la primera falla. Acepta los avisos de Android Auto en el móvil.</p></li>
+        <li><h3>Elige tu móvil en la tablet</h3><p>En TabRuta, pulsa <strong>Sin cables</strong>. Permite la ubicación precisa y, desde Android 12, los dispositivos cercanos. Toca tu móvil y confirma el código en las dos pantallas.</p></li>
+        <li><h3>Acepta Android Auto</h3><p>Mantén el teléfono desbloqueado. TabRuta prepara el enlace Wi-Fi y prueba otra red local si la primera falla. Acepta los avisos de Android Auto en el móvil. Una vez que veas el mapa, deja el receptor activo para que intente reconectar al volver.</p></li>
       </ol>
     </div>
 
@@ -144,10 +144,19 @@
         <h2 id="help">Ayuda</h2>
         <div class="questions">
         <details><summary>¿Cómo instalo y verifico la APK?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
-          <p>Descarga la APK en la Tab S8. En Mis archivos, ábrela y toca <strong>Actualizar</strong> si ya tienes TabRuta. Así conservas tus preferencias y las vinculaciones de Android.</p>
+          <p>Descarga la APK en la tablet. Si se queda al 100 %, abre la página de la versión en Chrome o Samsung Internet. En Mis archivos, ábrela y toca <strong>Actualizar</strong> si ya tienes TabRuta. Así conservas tus preferencias y las vinculaciones de Android.</p>
           <p>Si Android lo solicita, permite instalar desde Mis archivos. Puedes retirar el permiso después. Respeta las advertencias de seguridad de tu dispositivo.</p>
-          <p>Comprueba que el paquete es <code>io.github.miguelcoxcaballero.tabruta</code>. El archivo y su huella están en <a href="https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.0">GitHub Releases</a>.</p>
-          <div class="integrity"><span>SHA-256 de la APK</span><code id="digest">c3841d9a20c819d593d2f02ca8ac567ca379dfc2160f1cb3678dc54490097f40</code><button type="button" id="copy" hidden>Copiar huella</button></div>
+          <p>Comprueba que el paquete es <code>io.github.miguelcoxcaballero.tabruta</code>. El archivo y su huella están en <a href="https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.1">GitHub Releases</a>.</p>
+          <div class="integrity"><span>SHA-256 de la APK</span><code id="digest">0dff9b06ad71920d9e6d705a25526203497e159acbccca4d8228515223478fba</code><button type="button" id="copy" hidden>Copiar huella</button></div>
+        </details>
+        <details><summary>¿Por qué solo pone «Conectado para llamadas»?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>Ese mensaje confirma el manos libres. Para proyectar, Android Auto tiene que responder por Bluetooth y unirse a la red Wi-Fi de la tablet. Abre <strong>Sin cables</strong> para ver en qué paso está.</p>
+          <p>Si sigue esperando, desbloquea el móvil y revisa Android Auto. Si el coche ya tiene conectado el manos libres del móvil, desconéctalo un momento y pulsa <strong>Volver a intentar</strong>. Espera a que termine el paso de Wi-Fi.</p>
+          <p>Tras una proyección correcta, la app puede recuperar el enlace al abrirla o al volver a encender las radios. <strong>Pausar Wi-Fi</strong> detiene esa espera.</p>
+        </details>
+        <details><summary>¿Qué tablets pueden instalarla?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>Necesitas Android 11 o superior de 64 bits y un procesador ARM64. La Tab S8 de 11 pulgadas empieza en 1080p. La S5e Wi-Fi SM-T720 actualizada y las S6 Lite empiezan en 720p. No necesitas SIM en la tablet.</p>
+          <p>Las tres familias están pendientes de pruebas físicas con tu móvil. Si la reconexión es indispensable, pruébala antes de comprar.</p>
         </details>
         <details><summary>¿Qué calidad de imagen puedo esperar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
           <p>La tablet decodifica el vídeo, adapta los controles a la pantalla y reproduce el audio. El teléfono ejecuta las apps de Android Auto, dibuja la imagen y la codifica. La opción de 1440p sigue en <strong>Pantalla → Máxima nitidez</strong>.</p>
@@ -156,6 +165,7 @@
         </details>
         <details><summary>¿Dónde se oyen la música y las llamadas?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
           <p>En <strong>Audio y voz</strong> puedes enviar música e indicaciones a la salida multimedia de la tablet, dejar solo las indicaciones o mantener el audio en el móvil. Usa <strong>Probar sonido</strong> para revisar el volumen.</p>
+          <p>Si tu coche admite audio multimedia Bluetooth, vincúlalo con la tablet desde Ajustes de Samsung. Elígelo en <strong>Salida multimedia</strong>, selecciona <strong>Música y navegación en la tablet</strong> en TabRuta y pulsa <strong>Probar sonido</strong>.</p>
           <p>Las llamadas dependen del perfil manos libres Bluetooth. Si la tablet no lo ofrece, el audio puede quedarse en el móvil o salir por el manos libres del coche.</p>
         </details>
         <details id="alternativa"><summary>¿Y si el móvil no aparece o falla el Wi-Fi?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
@@ -169,7 +179,7 @@
           <p>En <strong>Ayuda → Actualizaciones</strong> puedes comprobarlo y elegir el canal. B es el canal inicial de versiones revisadas. A incluye también las de desarrollo y requiere aceptar el aviso. Si eliges <strong>Later</strong>, se aplaza el aviso automático 14 días. Puedes buscar versiones manualmente en cualquier momento.</p>
         </details>
         <details><summary>¿Qué permisos tengo que aceptar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
-          <p>Para el cable, autoriza el acceso USB al móvil. Para conectarte sin cables, permite los dispositivos cercanos. Android puede exigir que actives la ubicación y el acceso preciso para identificar la red Wi-Fi. El asistente de conexión no lee coordenadas GPS.</p>
+          <p>Para el cable, autoriza el acceso USB al móvil. Para conectarte sin cables, permite los dispositivos cercanos desde Android 12. Android puede exigir que actives la ubicación y el acceso preciso para identificar la red Wi-Fi. El asistente de conexión no lee coordenadas GPS.</p>
           <p>El micrófono permite hablar con el asistente y las notificaciones muestran los controles de sesión. Puedes omitir ambos y revisar los permisos en <strong>Ayuda → Diagnóstico y permisos</strong>.</p>
         </details>
         <details><summary>¿Qué aplicaciones puedo usar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>

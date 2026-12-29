@@ -17,13 +17,13 @@ OWNER = "miguelcoxcaballero"
 REPO = f"{OWNER}/TabRuta"
 GIT_URL = f"https://github.com/{REPO}.git"
 API = f"repos/{REPO}"
-TAG = "v1.1.0"
-VERSION_CODE = 2
+TAG = "v1.1.1"
+VERSION_CODE = 3
 EXPECTED_APK = ""  # Inserted by empaquetar.py after verifying the signed APK.
 BASE = Path(__file__).resolve().parent
 BUNDLE = "TabRuta.bundle"
-APK = "TabRuta-1.1.0.apk"
-SOURCE = "TabRuta-fuentes-1.1.0.zip"
+APK = "TabRuta-1.1.1.apk"
+SOURCE = "TabRuta-fuentes-1.1.1.zip"
 CHECKSUM = "SHA256SUMS.txt"
 ASSETS = [APK, SOURCE, CHECKSUM]
 PAGES = {"branch": "main", "path": "/docs"}
@@ -87,6 +87,11 @@ def ensure_empty_or_matching(existing, commit, path):
     remote = next((line.split()[0] for line in refs.splitlines() if line.endswith("\trefs/heads/main")), None)
     if remote == commit:
         return remote
+    # A new distribution can extend a public main already present in this bundle.
+    # Only fast-forward its exact parent. A concurrent change will fail a normal push.
+    if remote and run("git", "rev-parse", "HEAD", cwd=path) == commit and (
+            run("git", "show", "-s", "--format=%P", commit, cwd=path) == remote):
+        return None
     # A previous run can stop after publishing the catalog and before enabling Pages.
     # Accept only its one-file, single-parent commit. Never replace another history.
     if remote:
@@ -130,7 +135,7 @@ def publish_catalog(path, commit, remote, apk_url, digest, size):
             (stage / relative).write_text(run("git", "show", f"{commit}:{relative}", cwd=path) + "\n", encoding="utf-8")
         before_b = (updates / "B.json").read_bytes()
         publisher = runpy.run_path(str(path / tool))
-        publisher["write_release"](stage, manifest, "Conexión guiada, vídeo fluido y actualizaciones", "A")
+        publisher["write_release"](stage, manifest, "Reconexión Bluetooth, recuperación Wi-Fi y Android 11", "A")
         if (updates / "B.json").read_bytes() != before_b:
             raise RuntimeError("El canal B debe conservarse intacto.")
         catalog = json.loads((stage / name).read_text(encoding="utf-8"))
@@ -175,8 +180,8 @@ def publish(path, commit, sums):
         if api(f"{API}/git/ref/tags/{TAG}", missing_ok=True):
             raise RuntimeError("Existe una etiqueta sin versión publicada. Se ha conservado intacta.")
         run("gh", "release", "create", TAG, *ASSETS, "--repo", REPO, "--target", commit,
-            "--title", "TabRuta 1.1.0 · Galaxy Tab S8", "--notes",
-            "APK para Android 12+ ARM64. Instálala en la tablet. Conexión guiada, vídeo a 60 fps según el móvil y actualizador Inhouse. "
+            "--title", "TabRuta 1.1.1 · Galaxy Tab S8", "--notes",
+            "APK para Android 11+ ARM64. Instálala en la tablet. Reconexión Bluetooth, recuperación Wi-Fi, perfiles para Tab S5e y S6 Lite y actualizador Inhouse. "
             "Versión experimental. La proyección con una Tab S8 física está pendiente de comprobación. "
             "Se incluyen fuentes y huellas SHA-256.")
         release = api(f"{API}/releases/tags/{TAG}")
@@ -195,7 +200,7 @@ def publish(path, commit, sums):
         if digest != f"sha256:{expected}":
             raise RuntimeError(f"La versión existente contiene otro archivo {filename}.")
     url = assets[APK]["browser_download_url"]
-    print(url)
+    print(f"https://github.com/{REPO}/releases/tag/{TAG}")
     verify_public_apk(url, sums[APK], assets[APK]["size"])
     head = publish_catalog(path, commit, remote, url, sums[APK], assets[APK]["size"])
     if api(API + "/commits/main")["sha"] != head:

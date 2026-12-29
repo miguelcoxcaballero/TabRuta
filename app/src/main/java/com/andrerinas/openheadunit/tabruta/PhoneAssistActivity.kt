@@ -33,8 +33,11 @@ class PhoneAssistActivity : AppCompatActivity() {
     private var done = false
     private var asked = false
     private var error: String? = null
-    private val permissions = arrayOf(Manifest.permission.BLUETOOTH_CONNECT,
-        Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+    private val permissions = buildList {
+        if (android.os.Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+    }.toTypedArray()
     private val grant: androidx.activity.result.ActivityResultLauncher<Array<String>> = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         asked = true
         show()
@@ -58,7 +61,7 @@ class PhoneAssistActivity : AppCompatActivity() {
         if (work?.isActive != true) show()
     }
 
-    private fun page(note: String): LinearLayout {
+    private fun showPage(note: String): LinearLayout {
         body.removeAllViews()
         return ui.page("Ayudar a mi tablet").also {
             body.addView(it, ui.lp(if (ui.width > 710) 680 else FULL))
@@ -76,29 +79,31 @@ class PhoneAssistActivity : AppCompatActivity() {
 
     private fun show(): Unit = with(ui) {
         if (isFinishing || isDestroyed) return@with
-        val content = page(if (done) "Dirección enviada. Vuelve a la tablet y acepta Android Auto en este móvil."
+        val content = showPage(if (done) "Dirección enviada. Vuelve a la tablet y acepta Android Auto en este móvil."
             else "En la tablet, pulsa «Completar desde el móvil». Elige aquí tu tablet vinculada para compartir únicamente la dirección de su red de TabRuta.")
         this@PhoneAssistActivity.error?.let { content.addView(label(it, 15, ui.error), lp()) }
-        fun button(name: String, icon: Int, click: () -> Unit) =
+        fun addButton(name: String, icon: Int, click: () -> Unit) =
             content.addView(ui.button(name, icon, click), lp().apply { topMargin = dp(10) })
         if (!done) {
             val radio = getSystemService(BluetoothManager::class.java)?.adapter
             when {
                 permissions.any { ContextCompat.checkSelfPermission(this@PhoneAssistActivity, it) != PackageManager.PERMISSION_GRANTED } -> {
-                    content.addView(note("Android pide Dispositivos cercanos y Ubicación precisa para reconocer la red Wi-Fi de la tablet. TabRuta no consulta tu posición GPS."))
-                    button(if (asked) "Revisar permisos" else "Continuar", R.drawable.ruta_settings_bluetooth) {
+                    val required = if (android.os.Build.VERSION.SDK_INT >= 31)
+                        "Dispositivos cercanos y Ubicación precisa" else "Ubicación precisa"
+                    content.addView(note("Android pide $required para reconocer la red Wi-Fi de la tablet. TabRuta no consulta tu posición GPS."))
+                    addButton(if (asked) "Revisar permisos" else "Continuar", R.drawable.ruta_settings_bluetooth) {
                         if (asked) configure(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                             Uri.parse("package:$packageName"))) else grant.launch(permissions)
                     }
                 }
-                !OwnWifiAddress.enabled(this@PhoneAssistActivity) -> button("Activar ubicación", R.drawable.ruta_troubleshoot) {
+                !OwnWifiAddress.enabled(this@PhoneAssistActivity) -> addButton("Activar ubicación", R.drawable.ruta_troubleshoot) {
                     configure(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                 }
                 applicationContext.getSystemService(WifiManager::class.java)?.isWifiEnabled != true ->
-                    button("Activar Wi-Fi", R.drawable.ruta_network_wifi) { configure(Intent(Settings.Panel.ACTION_WIFI)) }
+                    addButton("Activar Wi-Fi", R.drawable.ruta_network_wifi) { configure(Intent(Settings.Panel.ACTION_WIFI)) }
                 radio == null -> content.addView(note("Este móvil necesita Bluetooth."))
                 !runCatching { radio.isEnabled }.getOrDefault(false) ->
-                    button("Activar Bluetooth", R.drawable.ruta_bluetooth) { configure(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                    addButton("Activar Bluetooth", R.drawable.ruta_bluetooth) { configure(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
                 else -> {
                     val tablets = runCatching { radio.bondedDevices.filter { device ->
                         device.type != BluetoothDevice.DEVICE_TYPE_LE && device.bluetoothClass?.majorDeviceClass !in
@@ -112,16 +117,16 @@ class PhoneAssistActivity : AppCompatActivity() {
                         }.view, lp())
                     }
                     if (tablets.isEmpty()) content.addView(note("Primero vincula la tablet y el móvil por Bluetooth."))
-                    button("Abrir Bluetooth", R.drawable.ruta_bluetooth) { configure(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                    addButton("Abrir Bluetooth", R.drawable.ruta_bluetooth) { configure(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                 }
             }
         }
-        button(if (done) "Listo" else "Volver", R.drawable.ruta_devices) { finish() }
+        addButton(if (done) "Listo" else "Volver", R.drawable.ruta_devices) { finish() }
     }
 
     private fun send(device: BluetoothDevice) {
         if (work?.isActive == true) return
-        val content = page("Conectando con la tablet…")
+        val content = showPage("Conectando con la tablet…")
         content.addView(ui.button("Cancelar", R.drawable.ruta_pause) { finish() })
         work = lifecycleScope.launch {
             done = PhoneRelay.help(applicationContext, device) { ssid ->

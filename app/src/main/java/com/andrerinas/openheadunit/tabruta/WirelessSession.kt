@@ -7,6 +7,8 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.aap.AapService
+import com.andrerinas.openheadunit.connection.CommManager
+import com.andrerinas.openheadunit.connection.ConnectionStageTracker
 import com.andrerinas.openheadunit.connection.wifi.WifiLauncherMode
 import com.andrerinas.openheadunit.connection.wifi.modes.WifiLauncherNative
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeStrategy
@@ -28,6 +30,13 @@ internal object WirelessSession {
     private val current = MutableStateFlow(LinkState())
     val state = current.asStateFlow()
     private var running: Attempt? = null
+    private var lastReturn = -1L
+
+    fun isJoining(): Boolean {
+        val radio = AapService.instance?.wifiLauncherManager?.active as? WifiLauncherNative
+        val handshake = radio?.handshakeManager ?: return false
+        return handshake.isHandshakeInFlight() || handshake.isHandoffSettling()
+    }
 
     fun preferred(ctx: Context): String? =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(LAST_PHONE, null)
@@ -98,23 +107,111 @@ internal object WirelessSession {
     /** True means a user-selected attempt owns the wake, including duplicate credential callbacks. */
     fun ready(launcher: WifiLauncherNative): Boolean {
         val a = running ?: return false
-        if (a.applies(launcher)) a.ready(launcher)
-        return true
+        if (!a.applies(launcher)) return true
+        a.ready(launcher)
+        // The engine applies its own cancellation, cooldown and handoff policies for
+        // automatic wakes. Explicit selections alone take ownership of the wake.
+        return !a.automatic
     }
 
     fun success() {
-        val a = running ?: return
-        val app = App.provide(a.ctx)
-        if (app.commManager.isWirelessSession && a.sent) {
-            a.ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(WORKING_PHONE, a.phone.address).putInt(WORKING_ROUTE, a.route.id).apply()
-            WirelessPolicy.handled.forEach { ConnectionIssues.clear(a.ctx, it) }
+        val attempt = running ?: return
+        val comm = App.provide(attempt.ctx).commManager
+        // Keep showing progress while a real socket is negotiating Android Auto.
+        if (comm.acceptedWirelessSession != null &&
+            comm.connectionState.value !is CommManager.ConnectionState.TransportStarted) {
+            attempt.change(LinkStep.SECURING)
+        } else close()
+    }
+
+    fun projected(service: AapService) {
+        val app = App.provide(service)
+        val s = app.settings
+        val radio = service.wifiLauncherManager.active as? WifiLauncherNative ?: return
+        if (app.commManager.acceptedWirelessSession == null || !s.showsWifi() ||
+            !s.nativeOnlyListedPhones || s.wifiConnectionMode != WifiLauncherMode.NATIVE) return
+        val target = s.nativePhonesList.singleOrNull() ?: return
+        if (!target.equals(preferred(service), true)) return
+        if (s.lastConnectedNativeMac.isNotBlank() && !target.equals(s.lastConnectedNativeMac, true)) return
+        service.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(WORKING_PHONE, target).putInt(WORKING_ROUTE, radio.strategy.id).apply()
+        WirelessPolicy.handled.forEach { ConnectionIssues.clear(service, it) }
+        success()
+    }
+
+    /** A radio event alone must never initiate a new pairing or lift a deliberate pause. */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun savedPhone(service: AapService): PhoneItem? {
+        val ctx = service.applicationContext
+        val app = App.provide(ctx)
+        val s = app.settings
+        if (current.value.step != LinkStep.IDLE || running != null || !s.hasAcceptedDisclaimer ||
+            service.userExitedAA || service.wirelessCancelledByUser() || app.commManager.isBusy ||
+            !s.showsWifi() || s.wifiConnectionMode != WifiLauncherMode.NATIVE ||
+            com.andrerinas.openheadunit.utils.Settings.isWirelessPausedByBootLoop(ctx)) return null
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val working = prefs.getString(WORKING_PHONE, null) ?: return null
+        val permitted = TabletProfile.requiredRadioPermissions(android.os.Build.VERSION.SDK_INT).all {
+            ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED
         }
-        close()
+        if (!permitted || !OwnWifiAddress.enabled(ctx) ||
+            ctx.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled != true) return null
+        val devices = runCatching {
+            ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
+                ?.takeIf { it.isEnabled }?.bondedDevices?.associateBy { it.address }
+        }.getOrNull() ?: return null
+        val address = WirelessPolicy.autoTarget(
+            working, preferred(ctx), s.nativeOnlyListedPhones, s.nativePhonesList, devices.keys,
+            s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.NATIVE, permitted,
+            app.commManager.isBusy, service.userExitedAA || service.wirelessCancelledByUser()
+        ) ?: return null
+        val device = devices[address] ?: return null
+        val label = runCatching { device.alias ?: device.name }.getOrNull().orEmpty()
+        return PhoneItem(address, label, true, proven = true)
+    }
+
+    /** Foreground and adapter-restored paths join the engine's existing receiver. */
+    fun onAvailable(ctx: Context) {
+        val service = AapService.instance ?: return
+        if (ctx.applicationContext !== service.applicationContext) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastReturn >= 0L && now - lastReturn < 12_000L) return
+        val phone = savedPhone(service) ?: return
+        val manager = service.wifiLauncherManager
+        val launcher = manager.active as? WifiLauncherNative
+        val link = launcher?.handshakeManager
+        if (link?.canResumeSelectedPhone() == false || link?.selectedWakeRunning() == true) return
+        lastReturn = now
+        if (launcher == null || link?.isStarted() != true) {
+            manager.setActiveFromSettings(force = true)
+            return
+        }
+        follow(launcher, phone)
+        if (!App.provide(service).commManager.isBusy && !isJoining()) launcher.refreshAfterWake()
+    }
+
+    /** Never start a second connection on top of a service start. */
+    fun observeReturn(launcher: WifiLauncherNative) {
+        if (launcher.manager.active !== launcher ||
+            launcher.handshakeManager?.canResumeSelectedPhone() == false) return
+        val phone = savedPhone(launcher.manager.service) ?: return
+        lastReturn = SystemClock.elapsedRealtime()
+        follow(launcher, phone)
+    }
+
+    private fun follow(launcher: WifiLauncherNative, phone: PhoneItem) {
+        val ctx = launcher.manager.service.applicationContext
+        val plan = WirelessPolicy.routes(ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT),
+            launcher.strategy, earlierDirectFailure = false, assisted = false)
+        if (plan.firstOrNull() != launcher.strategy) return
+        val attempt = Attempt(ctx, phone, plan, assisted = false, automatic = true)
+        running = attempt
+        attempt.begin(0)
     }
 
     private class Attempt(
-        val ctx: Context, val phone: PhoneItem, val plan: List<NativeStrategy>, val assisted: Boolean
+        val ctx: Context, val phone: PhoneItem, val plan: List<NativeStrategy>, val assisted: Boolean,
+        val automatic: Boolean = false
     ) {
         val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         private val app get() = App.provide(ctx)
@@ -127,7 +224,8 @@ internal object WirelessSession {
         private var since = 0L
         private var watch: Job? = null
         private var masked = false
-        private var retried = false
+        private var recovery = LinkRecovery()
+        private var latestIssue: ConnectionIssue? = null
         private var moving = false
 
         fun applies(launcher: WifiLauncherNative) =
@@ -146,7 +244,8 @@ internal object WirelessSession {
             index = next
             sent = false
             moving = false
-            retried = false
+            recovery = LinkRecovery()
+            latestIssue = null
             val start = SystemClock.elapsedRealtime()
             val oldIssues = ConnectionIssues.standing(ctx).associate { it.issue to it.raisedAtEpochMs }
             began = start
@@ -158,9 +257,17 @@ internal object WirelessSession {
             }
             TabletProfile.select(settings, Link.WIRELESS, route)
             change(if (next == 0) LinkStep.STARTING else LinkStep.SWITCHING)
-            // This explicit action also lifts the engine's backoff and cancel flags.
-            if (!command(ctx, AapService.ACTION_START_WIRELESS_SCAN)) {
-                fail("Abre TabRuta en primer plano y revisa el permiso de Dispositivos cercanos.")
+            // Automatic attempts attach to the launch already in progress. A network
+            // change must not lift a user cancellation or the engine's reconnect backoff.
+            if (automatic && next > 0) {
+                val service = AapService.instance
+                if (service == null || service.userExitedAA || service.wirelessCancelledByUser()) {
+                    close()
+                    return
+                }
+                service.wifiLauncherManager.setActiveFromSettings()
+            } else if (!automatic && !command(ctx, AapService.ACTION_START_WIRELESS_SCAN)) {
+                fail("Abre TabRuta en primer plano y revisa los permisos de conexión.")
                 return
             }
             watch?.cancel()
@@ -168,18 +275,27 @@ internal object WirelessSession {
                 var refreshed = false
                 while (isActive && running === this@Attempt && index == next) {
                     delay(450L)
-                    if (app.commManager.isConnected) { success(); return@launch }
+                    if (app.commManager.isConnected) {
+                        success()
+                        if (running !== this@Attempt) return@launch
+                        continue
+                    }
                     if (!settings.showsWifi() || settings.wifiConnectionMode != WifiLauncherMode.NATIVE) {
+                        close()
+                        return@launch
+                    }
+                    if (automatic && (AapService.instance?.userExitedAA == true ||
+                            AapService.instance?.wirelessCancelledByUser() == true)) {
                         close()
                         return@launch
                     }
                     val now = SystemClock.elapsedRealtime()
                     val launcher = radio?.takeIf { applies(it) }
-                    val issue = ConnectionIssues.standing(ctx).firstOrNull {
-                        it.raisedAtEpochMs != oldIssues[it.issue] &&
-                            it.issue in if (route == NativeStrategy.WIFI_DIRECT)
-                                WirelessPolicy.directFailures else WirelessPolicy.localFailures
-                    }?.issue
+                    val changes = ConnectionIssues.standing(ctx).filter { it.raisedAtEpochMs != oldIssues[it.issue] }
+                    changes.firstOrNull { it.issue in LinkRecovery.bluetoothIssues }?.let { latestIssue = it.issue }
+                    val relevant = if (route == NativeStrategy.WIFI_DIRECT)
+                        WirelessPolicy.directFailures else WirelessPolicy.localFailures
+                    val issue = changes.firstOrNull { it.issue in relevant }?.issue
                     if (!sent && issue != null && launcher != null) {
                         problem(issue)
                         if (moving || running !== this@Attempt) return@launch
@@ -193,16 +309,11 @@ internal object WirelessSession {
                     if (current.value.step == LinkStep.ASSISTING) {
                         if (elapsed > 120_000L) fail("Se agotó el tiempo de enlace con el móvil. Vuelve a intentarlo.")
                     } else if (sent) {
-                        val exchange = launcher?.handshakeManager
-                        if (elapsed > 20_000L && !retried && !app.commManager.isBusy &&
-                            exchange != null && !exchange.isHandshakeInFlight() && !exchange.isHandoffSettling() &&
-                            !exchange.hasPhoneOpenedAaChannelThisArming()) {
-                            retried = true
-                            exchange.selectDriver(phone.address, true)
-                        }
-                        if (elapsed > 56_000L && !app.commManager.isBusy && exchange?.isHandoffSettling() != true &&
-                            exchange?.isHandshakeInFlight() != true) {
-                            fail("El móvil aún no se ha conectado. Desbloquéalo, revisa los avisos de Android Auto y desconecta los auriculares si ocupan el manos libres.")
+                        if (launcher != null) {
+                            watchExchange(launcher, now)
+                        } else if (elapsed > 15_000L && !app.commManager.isBusy) {
+                            fail("Se interrumpió el servicio de conexión. Activa Bluetooth y Wi-Fi y vuelve a intentarlo.")
+                            return@launch
                         }
                     } else if (now - began > if (route == NativeStrategy.WIFI_DIRECT) 26_000L else 37_000L) {
                         problem(if (route == NativeStrategy.HOTSPOT) ConnectionIssue.LOCAL_HOTSPOT_FAILED
@@ -212,11 +323,69 @@ internal object WirelessSession {
             }
         }
 
+        private fun watchExchange(launcher: WifiLauncherNative, now: Long) {
+            val exchange = launcher.handshakeManager
+            val allowed = exchange?.canResumeSelectedPhone() != false
+            if (!allowed && automatic) { close(); return }
+            val action = recovery.sample(LinkRecovery.Sample(
+                now = now, active = exchange?.isActive() == true,
+                inFlight = exchange?.selectedWakeRunning() == true,
+                exchanging = exchange?.isHandshakeInFlight() == true,
+                joining = exchange?.isHandoffSettling() == true,
+                busy = app.commManager.isBusy, awake = allowed,
+                stage = ConnectionStageTracker.stage.value, anotherNetwork = index < plan.lastIndex
+            ))
+            if (!app.commManager.isBusy) change(recovery.step)
+            if (action == LinkRecovery.Action.WAIT || !applies(launcher) ||
+                app.commManager.isBusy || exchange?.selectedWakeRunning() == true ||
+                exchange?.canResumeSelectedPhone() == false) return
+            when (action) {
+                LinkRecovery.Action.WAIT -> Unit
+                LinkRecovery.Action.CHECK_LISTENERS -> {
+                    if (exchange?.isStarted() == true) launcher.reopenListeners()
+                    else launcher.manager.setActiveFromSettings(force = true)
+                }
+                LinkRecovery.Action.RETRY_BLUETOOTH -> {
+                    // The handoff may have outlived its original endpoint. Revalidate it first.
+                    sent = false
+                    began = now
+                    launcher.refreshAfterWake()
+                }
+                LinkRecovery.Action.CHANGE_WIFI -> switchTo(index + 1)
+                LinkRecovery.Action.END_BLUETOOTH, LinkRecovery.Action.END_WIFI -> {
+                    if (automatic && action == LinkRecovery.Action.END_BLUETOOTH && latestIssue == null) close()
+                    else fail(LinkRecovery.explain(latestIssue, action == LinkRecovery.Action.END_WIFI))
+                }
+            }
+        }
+
+        private fun switchTo(next: Int) {
+            if (moving || next !in plan.indices || isJoining() || app.commManager.isBusy) return
+            moving = true
+            scope.launch {
+                yield()
+                if (running !== this@Attempt) return@launch
+                if (app.commManager.isBusy || isJoining()) {
+                    moving = false
+                    return@launch
+                }
+                if (automatic && (AapService.instance?.userExitedAA == true ||
+                    AapService.instance?.wirelessCancelledByUser() == true ||
+                    radio?.handshakeManager?.canResumeSelectedPhone() == false)) {
+                    close()
+                    return@launch
+                }
+                begin(next)
+            }
+        }
+
         fun ready(launcher: WifiLauncherNative) {
             if (sent || app.commManager.isBusy) return
             sent = true
             change(LinkStep.WAITING)
+            if (automatic) return
             val manager = launcher.handshakeManager
+            if (manager?.selectedWakeRunning() == true) return
             if (manager != null && manager.isActive()) {
                 manager.selectDriver(phone.address, explicit = true)
             } else {
@@ -228,7 +397,7 @@ internal object WirelessSession {
                 }
                 try { ContextCompat.startForegroundService(ctx, intent) }
                 catch (_: IllegalStateException) { fail("Abre TabRuta y vuelve a elegir tu móvil.") }
-                catch (_: SecurityException) { fail("Permite Dispositivos cercanos y vuelve a intentarlo.") }
+                catch (_: SecurityException) { fail("Revisa los permisos de Bluetooth y ubicación y vuelve a intentarlo.") }
             }
         }
 
@@ -238,14 +407,8 @@ internal object WirelessSession {
             val next = WirelessPolicy.next(plan, index, issue,
                 radio?.handshakeManager?.isHandoffSettling() == true, app.commManager.isBusy)
             if (next != null) {
-                moving = true
-                // Leave the callback that raised the failure before swapping the launcher.
-                scope.launch {
-                    yield()
-                    if (running !== this@Attempt) return@launch
-                    if (!app.commManager.isBusy) begin(next) else close()
-                }
-            } else if (radio?.handshakeManager?.isHandoffSettling() != true) {
+                switchTo(next)
+            } else if (!isJoining()) {
                 fail(when {
                     assisted -> "El móvil no pudo confirmar la red. Abre TabRuta en el móvil y comprueba la ubicación precisa y el Wi-Fi."
                     masked -> "La tablet no ha podido identificar su red. Puedes completarlo desde el móvil sin escribir ninguna dirección."
@@ -258,8 +421,8 @@ internal object WirelessSession {
             if (running !== this) return
             running = null
             scope.cancel()
-            if (!app.commManager.isBusy) {
-                TabletProfile.select(settings, Link.USB)
+            if (!app.commManager.isBusy && !isJoining()) {
+                if (!automatic) TabletProfile.select(settings, Link.USB)
                 if (AapService.instance != null) command(ctx, AapService.ACTION_STOP_WIRELESS)
             }
             current.value = LinkState(phone, LinkStep.FAILED, route, detail, masked || assisted)

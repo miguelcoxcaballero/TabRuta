@@ -75,14 +75,14 @@ android {
     androidResources.localeFilters += listOf("es", "en")
     defaultConfig {
         applicationId = "io.github.miguelcoxcaballero.tabruta"
-        minSdk = 31
+        minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
         ndk { abiFilters += if (emulator) "x86_64" else "arm64-v8a" }
 
         buildConfigField("String", "AVAILABLE_LOCALES", "\"es\"")
-        buildConfigField("String", "GIT_SHA", "\"TabRuta 1.1 / OHU dd8e61c\"")
+        buildConfigField("String", "GIT_SHA", "\"TabRuta 1.1.1 / OHU dd8e61c\"")
         buildConfigField("String", "FLAVOR", "\"tabruta\"")
     }
     externalNativeBuild {

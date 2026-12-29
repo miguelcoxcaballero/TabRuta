@@ -150,7 +150,8 @@ internal class BluetoothPhones(
     private fun lostPermission() {
         stopSearch()
         pending = null
-        message = "Permite Dispositivos cercanos en los ajustes de TabRuta para buscar tu móvil."
+        val access = if (Build.VERSION.SDK_INT < 31) "Ubicación precisa" else "Dispositivos cercanos"
+        message = "Permite $access en los ajustes de TabRuta para buscar tu móvil."
         draw()
     }
 

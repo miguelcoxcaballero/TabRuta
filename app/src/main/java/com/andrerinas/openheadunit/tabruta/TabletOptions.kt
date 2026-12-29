@@ -223,7 +223,7 @@ internal class TabletOptions(
         }
         body.addView(ui.section("Conectar el teléfono"))
         row(R.drawable.ruta_usb, "Conectar por USB-C", "Cables de datos y permisos USB.") {
-            info("Conectar por USB-C", "Usa un cable que transfiera datos. La tablet debe controlar la conexión USB. Si el teléfono carga la tablet, conecta un adaptador OTG en la Tab S8 y otro cable de datos hacia el teléfono.\n\nEn Conexión, pulsa Por USB. Desbloquea el teléfono, elige Android Auto y concede acceso en los dos dispositivos.")
+            info("Conectar por USB-C", "Usa un cable que transfiera datos. La tablet debe controlar la conexión USB. Si el teléfono carga la tablet, conecta un adaptador OTG en la tablet y otro cable de datos hacia el teléfono.\n\nEn Conexión, pulsa Por USB. Desbloquea el teléfono, elige Android Auto y concede acceso en los dos dispositivos.")
         }
         row(R.drawable.ruta_settings_bluetooth, "Vincular por Bluetooth",
             "Busca el móvil desde TabRuta. Deja abierto Bluetooth en el móvil.", bluetooth)
@@ -285,7 +285,7 @@ internal class TabletOptions(
     }
 
     fun about() = present(MaterialAlertDialogBuilder(ctx).setTitle("TabRuta · ${BuildConfig.VERSION_NAME}")
-        .setMessage("Receptor de Android Auto para la Galaxy Tab S8. Adaptación de Open Headunit 4.2.3 de André Rinas y sus colaboradores, basado en Headunit de Michael Reid.\n\nSoftware libre AGPL v3, sin garantía. Android Auto es una marca de Google LLC. Proyecto independiente sin afiliación con Google o Samsung.")
+        .setMessage("Receptor de Android Auto para tablets Android. Adaptación de Open Headunit 4.2.3 de André Rinas y sus colaboradores, basado en Headunit de Michael Reid.\n\nSoftware libre AGPL v3, sin garantía. Android Auto es una marca de Google LLC. Proyecto independiente sin afiliación con Google o Samsung.")
         .setPositiveButton("Código fuente") { _, _ ->
             val open = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/miguelcoxcaballero/TabRuta"))
             runCatching { host.startActivity(open) }.onFailure { info("Código fuente", open.dataString.orEmpty()) }

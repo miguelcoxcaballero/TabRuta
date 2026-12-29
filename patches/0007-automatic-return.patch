@@ -1,0 +1,21 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/WifiLauncherNative.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/wifi/modes/WifiLauncherNative.kt
+@@ -173,7 +173,7 @@
+             handshakeManager?.start()
+ 
+-            // The listeners are open now, so the phone can be woken while the group forms rather
+-            // than after it. Refused unless there is genuinely nothing else to wait for.
+-            handshakeManager?.triggerEarlyWake(service.userExitedAA)
++            // Wait for this network generation's own address before asking the
++            // phone to connect. The validated callback performs the one wake.
++            com.andrerinas.openheadunit.tabruta.WirelessSession.observeReturn(this)
+         }
+     }
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
+@@ -1751,4 +1751,5 @@
+                         hasEverConnected = true
+                         projectingSinceMs = SystemClock.elapsedRealtime()
++                        com.andrerinas.openheadunit.tabruta.WirelessSession.projected(this@AapService)
+                         emitSessionState(SessionStateIntent.STATE_PROJECTING)
+                         sendBroadcast(Intent(ACTION_REQUEST_NIGHT_MODE_UPDATE).apply {

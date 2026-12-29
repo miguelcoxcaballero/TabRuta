@@ -117,4 +117,22 @@ class WirelessTest {
         assertNull(PhoneRelay.readRequest(message { it.writeInt(7) }))
         assertThrows(IllegalArgumentException::class.java) { message { PhoneRelay.request(it, "Hotel") } }
     }
+
+    @Test fun automaticReturnRequiresTheSingleProvenBondAndRespectsStopOrUsb() {
+        val target = s24.address
+        fun pick(working: String? = target, selected: String? = target, restrict: Boolean = true,
+                 listed: List<String> = listOf(target), bonds: Set<String> = setOf(target, speaker.address),
+                 armed: Boolean = true, permitted: Boolean = true, busy: Boolean = false, paused: Boolean = false) =
+            WirelessPolicy.autoTarget(working, selected, restrict, listed, bonds, armed, permitted, busy, paused)
+        assertEquals(target, pick())
+        assertNull(pick(working = null))
+        assertNull(pick(selected = speaker.address))
+        assertNull(pick(restrict = false))
+        assertNull(pick(listed = listOf(target, speaker.address)))
+        assertNull(pick(bonds = setOf(speaker.address)))
+        assertNull(pick(armed = false))
+        assertNull(pick(permitted = false))
+        assertNull(pick(busy = true))
+        assertNull(pick(paused = true))
+    }
 }
