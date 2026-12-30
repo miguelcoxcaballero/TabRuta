@@ -5,7 +5,7 @@ Instala la APK en la tablet. El móvil ejecuta Android Auto y proyecta las apps
 compatibles. La tablet muestra el vídeo a pantalla completa, envía los toques
 y puede reproducir la música y las indicaciones.
 
-[TabRuta 1.1.4 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.4) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
+[TabRuta 1.1.5 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.5) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
 
 ![Inicio de TabRuta](docs/assets/inicio.webp)
 
@@ -19,12 +19,12 @@ elige **Actualizar** sin desinstalar. Se conservan las preferencias de audio,
 los vínculos Bluetooth de Android y los perfiles elegidos manualmente.
 
 La APK requiere Android 10 o superior y un sistema ARM64. En la página de
-la versión, elige **TabRuta-1.1.4.apk**. Si el navegador integrado se queda
+la versión, elige **TabRuta-1.1.5.apk**. Si el navegador integrado se queda
 al 100 %, abre la página en Chrome o Samsung Internet. Solo se puede instalar
 el archivo cuando el navegador ha finalizado la descarga.
 
 **Si en la S5e ves «There was a problem while parsing the package»**, comprueba
-el nombre del archivo en Descargas. En Android 10 abre **TabRuta-1.1.4.apk**
+el nombre del archivo en Descargas. En Android 10 abre **TabRuta-1.1.5.apk**
 o una versión posterior compatible. La 1.1.2 requería Android 11.
 Si el error persiste, comprueba el tamaño y la huella de la descarga.
 
@@ -108,10 +108,16 @@ por IP del móvil → Abrir lista**. Detén el servidor cuando termines.
 3. Para apagar la pantalla al aparcar, pulsa **Apagar la pantalla al aparcar** y acepta
    el permiso de bloqueo en Android. Puedes retirarlo en **Energía → Quitar permiso de bloqueo**.
    Sin ese permiso la pantalla se apaga según el tiempo de espera de Android.
-4. Deja TabRuta abierta. Al retirar la corriente, espera cinco segundos. Un corte más corto
+4. Deja TabRuta abierta. Al retirar la corriente, espera tres segundos. Un corte más corto
    conserva la sesión. Al volver la corriente, la pantalla se despierta y TabRuta intenta
    recuperar el último móvil que llegó a proyectar y que sigue vinculado. Si Android pide
    el PIN, desbloquea la tablet. Si el sistema mantiene la app en segundo plano, toca el aviso.
+
+Al volver la corriente verás un círculo de carga sobre fondo negro. TabRuta muestra
+Android Auto en cuanto recibe la primera imagen. **Toca la pantalla** para ver el
+progreso en TabRuta sin interrumpir la conexión. Si el enlace falla o pasan 75 segundos,
+aparece una indicación tenue para que puedas revisarlo. Al abrir la app manualmente
+con la tablet en reposo, puedes entrar en los ajustes como siempre.
 
 Se detecta la **alimentación externa** incluso con la batería llena o el límite de carga
 activado. No se lee el contacto del vehículo. Al aparcar se detienen la búsqueda del móvil,
@@ -239,13 +245,13 @@ Guarda los cambios en la rama `main` y elige una carpeta de salida vacía.
 ```sh
 python3 scripts/comprobar_apk.py app/build/outputs/apk/release/app-release.apk
 python3 -m unittest discover -s scripts -b
-python3 scripts/empaquetar.py ../entrega-1.1.4
+python3 scripts/empaquetar.py ../entrega-1.1.5
 ```
 
 El ZIP de publicación contiene un Git bundle, el instalador, las fuentes con el
 motor original, las huellas SHA-256 y un asistente para GitHub CLI. Al empaquetar
 se obtiene también el código de FFmpeg si falta en la caché. El asistente
-está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.4.
+está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.5.
 El comando manual de GitHub Actions `adjuntar.yml` comprueba la huella de
 `SHA256SUMS.txt` y la rama específica de la entrega antes de añadir los archivos
 a una versión que ya existe. Solo adjunta archivos ausentes. No sustituye una APK,

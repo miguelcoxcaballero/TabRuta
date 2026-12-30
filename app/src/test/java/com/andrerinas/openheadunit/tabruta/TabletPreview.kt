@@ -6,7 +6,7 @@ import android.view.View
 import java.io.File
 
 /** Render a real Android view at the physical size of the tablet's screen. */
-internal fun TabletHome.preview(name: String, width: Int = 2560, height: Int = 1600) {
+internal fun View.preview(name: String, width: Int = 2560, height: Int = 1600) {
     measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
     layout(0, 0, width, height)

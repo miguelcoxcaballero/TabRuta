@@ -70,6 +70,7 @@ internal object ChargeToConnect {
         if (!enabled(activity)) return
         val service = ChargeService.active
         if (service != null) service.foreground() else startMonitor(activity)
+        if (current.value == ChargePhase.PARKED && plugged(activity) == false) ChargeLaunch.manualWake()
     }
 
     fun detach(activity: MainActivity) {
@@ -93,6 +94,7 @@ internal object ChargeToConnect {
         monitorRequest = -1L
         ChargeService.active?.disarm()
         ctx.stopService(Intent(ctx, ChargeService::class.java))
+        ChargeLaunch.reset()
         current.value = ChargePhase.OFF
         home?.get()?.let { configureScreen(it.window) }
     }
@@ -117,10 +119,22 @@ internal object ChargeToConnect {
     fun monitorStopped() {
         monitorRequest = -1L
         receiverRequest = -1L
+        ChargeLaunch.reset()
         current.value = ChargePhase.OFF
     }
 
     fun transition(ctx: Context, next: ChargePhase) {
+        val previous = current.value
+        // Prepare the screen before clearing the parked flag, waking the panel or starting
+        // Bluetooth. A momentary dip at the starter is still the same trip.
+        when (next) {
+            ChargePhase.PARKED -> ChargeLaunch.reset(asleep = ScreenPower.isInteractive(ctx) == false)
+            ChargePhase.POWERED, ChargePhase.UNLOCK -> if (
+                previous == ChargePhase.PARKED || previous == ChargePhase.OFF && parkedBefore(ctx)
+            ) ChargeLaunch.start()
+            ChargePhase.OFF -> ChargeLaunch.reset()
+            ChargePhase.GRACE -> Unit
+        }
         current.value = next
         if (next != ChargePhase.GRACE) prefs(ctx).edit().putBoolean(PARKED, next.waiting).apply()
         home?.get()?.let { configureScreen(it.window) }

@@ -14,7 +14,7 @@ class ChargeCycleTest {
     }
 
     @Test fun aShortPowerDropDoesNotTearDownOrWakeTwice() {
-        assertEquals(5_000L, ChargePhase.GRACE_MS)
+        assertEquals(3_000L, ChargePhase.GRACE_MS)
         val grace = POWERED.sample(false, false)
         assertFalse(grace.waiting)
         assertEquals(GRACE, grace.sample(false, false))

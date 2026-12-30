@@ -39,10 +39,10 @@ class ChargeServiceTest {
             .putExtra(BatteryManager.EXTRA_STATUS, status)
             .putExtra(BatteryManager.EXTRA_LEVEL, 100)
     @Suppress("DEPRECATION")
-    private fun cable(on: Boolean) {
+    private fun cable(on: Boolean, elapsedMs: Long = 1L) {
         app.sendStickyBroadcast(battery(if (on) BatteryManager.BATTERY_PLUGGED_USB else 0))
         app.sendBroadcast(Intent(if (on) Intent.ACTION_POWER_CONNECTED else Intent.ACTION_POWER_DISCONNECTED))
-        advance()
+        advance(elapsedMs)
     }
 
     private fun monitor(plugged: Boolean = true, test: (ChargeService) -> Unit) {
@@ -90,13 +90,29 @@ class ChargeServiceTest {
         cable(false)
         val lock = ShadowPowerManager.getLatestWakeLock()
         assertTrue(lock.isHeld)
-        advance(3_900)
+        advance(2_995)
         cable(false)
         assertSame(lock, ShadowPowerManager.getLatestWakeLock())
         cable(true)
         assertFalse(lock.isHeld)
         advance(6_000)
         assertEquals(ChargePhase.POWERED, phase)
+        assertEquals(1, launches())
+    }
+
+    @Test fun powerLossParksAtThreeSecondsEvenWithRepeatedBroadcasts() = monitor { service ->
+        cable(false, 1_500)
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        val notices = requireNotNull(service.getSystemService(android.app.NotificationManager::class.java))
+        assertTrue(notices.activeNotifications.any {
+            it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("3 segundos")
+        })
+        cable(false, 1_499)
+        assertEquals(ChargePhase.GRACE, phase)
+        assertTrue(lock.isHeld)
+        advance(1)
+        assertEquals(ChargePhase.PARKED, phase)
+        assertFalse(lock.isHeld)
         assertEquals(1, launches())
     }
 
@@ -115,7 +131,7 @@ class ChargeServiceTest {
         ChargeToConnect.receiverCreated()
         cable(false)
         val lock = ShadowPowerManager.getLatestWakeLock()
-        advance(3_800)
+        advance(1_800)
         cable(false)
         advance(1_300)
         assertEquals(ChargePhase.PARKED, phase)
@@ -147,18 +163,68 @@ class ChargeServiceTest {
         assertFalse(WirelessSession.hasReturnTarget(app))
     }
 
+    @Test fun onlyRealIgnitionsCoverHomeAndEachGetsOneTap() = monitor {
+        assertFalse(ChargeLaunch.covering)
+        cable(false)
+        advance(1_000)
+        cable(true)
+        assertFalse(ChargeLaunch.covering)
+        assertEquals(1, launches())
+        cable(false)
+        advance(ChargePhase.GRACE_MS + 100)
+        cable(true)
+        val first = requireNotNull(ChargeLaunch.session)
+        assertEquals(ChargeLaunch.Screen.LOADING, ChargeLaunch.screen.value)
+        assertEquals(2, launches())
+        assertTrue(ChargeLaunch.reveal())
+        assertFalse(ChargeLaunch.reveal())
+        cable(true)
+        assertTrue(ChargeLaunch.details)
+        assertEquals(2, launches())
+        cable(false)
+        advance(ChargePhase.GRACE_MS + 100)
+        assertNull(ChargeLaunch.session)
+        cable(true)
+        val next = requireNotNull(ChargeLaunch.session)
+        assertNotEquals(first, next)
+        assertFalse(ChargeLaunch.firstFrame(first))
+        assertTrue(ChargeLaunch.covering)
+        assertTrue(ChargeLaunch.firstFrame(next))
+        assertFalse(ChargeLaunch.covering)
+        assertFalse(ChargeLaunch.firstFrame(next))
+        cable(true)
+        assertFalse(ChargeLaunch.covering)
+        assertEquals(3, launches())
+    }
+
+    @Test fun aLongWaitOnlyChangesTheHintAndLeavesTheReceiverAlone() = monitor(false) {
+        advance(ChargePhase.GRACE_MS + 100)
+        cable(true)
+        val id = requireNotNull(ChargeLaunch.session)
+        advance(75_100)
+        assertEquals(ChargeLaunch.Screen.ATTENTION, ChargeLaunch.screen.value)
+        assertEquals(1, launches())
+        assertEquals(ChargePhase.POWERED, phase)
+        assertTrue(ChargeLaunch.firstFrame(id))
+        assertEquals(ChargeLaunch.Screen.NORMAL, ChargeLaunch.screen.value)
+    }
+
     @Test fun aPinDoesNotLaunchTheReceiverBeforeUnlock() = monitor(false) {
-        advance(5_100)
+        advance(ChargePhase.GRACE_MS + 100)
         val keyguard = shadowOf(app.getSystemService(KeyguardManager::class.java))
         keyguard.setIsDeviceSecure(true)
         keyguard.setIsDeviceLocked(true)
         cable(true)
         assertEquals(ChargePhase.UNLOCK, phase)
+        val launch = requireNotNull(ChargeLaunch.session)
+        assertTrue(ChargeLaunch.covering)
         assertTrue(ChargeToConnect.blocked(app))
         assertEquals(0, launches())
         keyguard.setIsDeviceLocked(false)
         app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
         advance()
+        assertEquals(launch, ChargeLaunch.session)
+        assertTrue(ChargeLaunch.covering)
         assertEquals(ChargePhase.POWERED, phase)
         assertEquals(1, launches())
     }
@@ -178,7 +244,7 @@ class ChargeServiceTest {
     }
 
     @Test fun lateUsbRequestCannotReviveProjectionWhileParkedAndPowerWaitsForItsTeardown() = monitor(false) {
-        advance(5_100)
+        advance(ChargePhase.GRACE_MS + 100)
         val control = Robolectric.buildService(AapService::class.java).create()
         try {
             val engine = control.get()
@@ -200,12 +266,12 @@ class ChargeServiceTest {
     }
 
     @Test fun aSecondUnplugDuringTeardownCancelsTheReturn() = monitor(false) {
-        advance(5_100)
+        advance(ChargePhase.GRACE_MS + 100)
         val control = Robolectric.buildService(AapService::class.java).create()
         try {
             cable(true)
             cable(false)
-            advance(5_100)
+            advance(ChargePhase.GRACE_MS + 100)
         } finally {
             control.destroy()
         }
@@ -244,7 +310,7 @@ class ChargeServiceTest {
         prefs.edit().putString("successful-phone", mac).apply()
         assertTrue(WirelessSession.canAutoStart(engine))
         cable(false)
-        advance(5_100)
+        advance(ChargePhase.GRACE_MS + 100)
         assertFalse(WirelessSession.canAutoStart(engine))
         cable(true)
         assertTrue(WirelessSession.canAutoStart(engine))
@@ -285,7 +351,7 @@ class ChargeServiceTest {
 
     @Test fun listenerRestartsOnBatteryWithoutAnotherGraceOrLock() {
         monitor(false) {
-            advance(5_100)
+            advance(ChargePhase.GRACE_MS + 100)
             assertTrue(ChargeToConnect.blocked(app))
         }
         assertEquals(ChargePhase.OFF, phase)

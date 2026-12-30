@@ -136,7 +136,12 @@ internal class ChargeService : Service() {
                 if (next == ChargePhase.PARKED && old == ChargePhase.GRACE &&
                     ChargeToConnect.plugged(this) == false && ScreenPower.isInteractive(this) == true) {
                     // A manual wake while parked must always let the user reach settings.
-                    runCatching { ScreenPower.turnOff(this) }
+                    if (ScreenPower.hasLockGrant(this)) {
+                        ChargeLaunch.reset(asleep = true)
+                        if (runCatching { ScreenPower.turnOff(this) }.getOrDefault(false) != true) {
+                            ChargeLaunch.manualWake()
+                        }
+                    }
                 }
                 if (next == ChargePhase.UNLOCK && returning) ChargeToConnect.wake(this)
             }
@@ -157,6 +162,7 @@ internal class ChargeService : Service() {
     }
 
     fun needsForeground() {
+        ChargeLaunch.needsHelp()
         tapRequired = true
         showState()
     }
@@ -168,7 +174,7 @@ internal class ChargeService : Service() {
     private fun notification(): Notification {
         val copy = when {
             tapRequired -> "Toca para abrir TabRuta y reanudar la conexión."
-            phase == ChargePhase.GRACE -> "Sin corriente. Se cerrará Android Auto en 5 segundos."
+            phase == ChargePhase.GRACE -> "Sin corriente. Se cerrará Android Auto en ${ChargePhase.GRACE_SECONDS} segundos."
             phase == ChargePhase.PARKED -> "En reposo · Esperando corriente."
             phase == ChargePhase.UNLOCK -> "Desbloquea la tablet para conectar el móvil."
             else -> "Se cerrará Android Auto al quitar la corriente."

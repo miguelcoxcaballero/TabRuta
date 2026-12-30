@@ -150,6 +150,74 @@ class LaunchTest {
         assertTrue(home.label("Sin cables").isShown)
     }
 
+    @Test @Config(sdk = [29, 35, 36])
+    fun returningPowerCoversTheWholeWindowAndATapOnlyRevealsProgress() = withLauncher { owner, home, settings ->
+        val root = owner.findViewById<ViewGroup>(android.R.id.content)
+        fun cover() = root.all().filterIsInstance<ChargeLoadingView>().singleOrNull()
+        assertNull(cover())
+        val id = "11:22:33:44:55:66"
+        TabletProfile.accept(owner, settings)
+        TabletProfile.select(settings, Link.WIRELESS)
+        settings.nativeOnlyListedPhones = true
+        settings.nativePhonesList = listOf(id)
+        owner.getSharedPreferences("tabruta", android.content.Context.MODE_PRIVATE).edit()
+            .putString("phone-choice", id).putString("successful-phone", id).apply()
+        ChargeToConnect.setEnabled(owner, true)
+        try {
+            ChargeToConnect.transition(owner, ChargePhase.POWERED)
+            assertNull(cover())
+            home.press("Energía")
+            ChargeToConnect.transition(owner, ChargePhase.PARKED)
+            ChargeToConnect.transition(owner, ChargePhase.POWERED)
+            settle()
+            val spin = requireNotNull(cover())
+            assertSame(spin, root.getChildAt(root.childCount - 1))
+            assertTrue(spin.isShown)
+            assertEquals(android.graphics.Color.BLACK, (spin.background as android.graphics.drawable.ColorDrawable).color)
+            assertTrue(spin.indicator.isShown)
+            val ring = spin.indicator
+            val pixels = android.graphics.Bitmap.createBitmap(ring.width, ring.height, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                ring.draw(android.graphics.Canvas(pixels))
+                val colors = IntArray(ring.width * ring.height)
+                pixels.getPixels(colors, 0, ring.width, 0, 0, ring.width, ring.height)
+                assertTrue("First frame needs a visible arc", colors.any { android.graphics.Color.red(it) > 150 })
+                assertTrue("First frame needs a dim track", colors.any { android.graphics.Color.red(it) in 50..80 })
+            } finally { pixels.recycle() }
+            assertFalse(spin.all().filterIsInstance<TextView>().any { it.isShown })
+            assertEquals(root.width, spin.width)
+            assertEquals(root.height, spin.height)
+            if (android.os.Build.VERSION.SDK_INT == 35) spin.preview("arranque")
+            val before = WirelessSession.state.value
+            val issued = shadowOf(owner.application).allStartedServices.size
+            assertTrue(spin.performClick())
+            settle()
+            assertNull(cover())
+            assertTrue(ChargeLaunch.details)
+            assertTrue(home.label("Conectando…").isShown)
+            assertSame(before, WirelessSession.state.value)
+            assertEquals(issued, shadowOf(owner.application).allStartedServices.size)
+            assertEquals(id, WirelessSession.preferred(owner))
+            assertEquals(Destination.CONNECT, home.destination)
+            assertTrue(ChargeToConnect.enabled(owner))
+            assertFalse(owner.isFinishing)
+            ChargeToConnect.transition(owner, ChargePhase.GRACE)
+            ChargeToConnect.transition(owner, ChargePhase.POWERED)
+            settle()
+            assertNull(cover())
+            ChargeToConnect.transition(owner, ChargePhase.PARKED)
+            ChargeToConnect.transition(owner, ChargePhase.POWERED)
+            settle()
+            assertNotNull(cover())
+            owner.onBackPressedDispatcher.onBackPressed()
+            settle()
+            assertNull(cover())
+            assertFalse(owner.isFinishing)
+        } finally {
+            ChargeToConnect.setEnabled(owner, false)
+        }
+    }
+
     @Test @Config(sdk = [29, 36])
     fun aQueuedUpdateCheckStaysOffAfterThePowerCut() {
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
@@ -166,6 +234,11 @@ class LaunchTest {
                 verify(host, never()).onResumed(activity)
                 updates.idle(false)
                 ChargeToConnect.transition(activity, ChargePhase.POWERED)
+                updates.idle(true)
+                main.idleFor(Duration.ofSeconds(3))
+                verify(host, never()).onResumed(activity)
+                updates.idle(false)
+                assertTrue(ChargeLaunch.reveal())
                 updates.idle(true)
                 main.idleFor(Duration.ofSeconds(3))
                 verify(host).onResumed(activity)

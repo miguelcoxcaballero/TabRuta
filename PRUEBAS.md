@@ -1,9 +1,36 @@
-# Comprobación de TabRuta 1.1.4
+# Comprobación de TabRuta 1.1.5
 
 TabRuta es un receptor experimental. El teléfono ejecuta Android Auto.
 La compatibilidad completa requiere una prueba con la tablet y el móvil
 que vayas a utilizar. Las pruebas de software no miden el alcance de la radio,
 la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
+
+## Arranque con fondo negro en la versión 1.1.5
+
+Se superaron las 1.148 pruebas de JUnit en 82 clases, sin omisiones, y las
+19 pruebas de los scripts de distribución. La pantalla de inicio se comprobó
+en las API 29, 35 y 36. En la captura de 2560 × 1600 de la API 35, todos los
+píxeles fuera del indicador central de 70 × 70 eran negros y opacos.
+
+Las pruebas con Robolectric usan la pantalla principal de TabRuta y simulan la
+alimentación y la entrega de vídeo. En la ventana de proyección se simula el
+aviso del primer fotograma. El ensayo con un móvil real queda pendiente.
+
+| Momento | Qué se comprueba |
+| --- | --- |
+| Regresa la corriente | El fondo negro ocupa la ventana completa con un solo indicador. El menú de Energía queda cubierto y se aplazan los avisos automáticos de actualización. |
+| Un toque antes del vídeo | Se ve «Conectando…» sin crear otro servicio ni cambiar el móvil seleccionado. La superficie de vídeo permanece disponible. |
+| Llega la primera imagen | La pantalla de espera desaparece. Si un dedo ya tocaba la pantalla, levantarlo no envía el toque al mapa. Los toques siguientes se entregan a la proyección. |
+| El teléfono tarda | A los 75 segundos aparece una indicación tenue. El receptor sigue activo y una imagen posterior puede sustituir el aviso. |
+| Falta corriente | El aviso refleja tres segundos. A los 2.999 ms la tablet conserva la sesión. A los 3.000 ms pasa a reposo aunque Android haya repetido el aviso de desconexión. |
+| Otro arranque | Un corte inferior a tres segundos mantiene la sesión. Tras aparcar y volver, una imagen atrasada de la sesión anterior no puede quitar el nuevo indicador. |
+
+Para comprobarlo con el coche parado, completa una conexión inalámbrica,
+activa **Energía → Charge to Connect** y deja TabRuta abierta. Quita la corriente
+durante más de tres segundos. Vuelve a conectarla y espera sin tocar la pantalla.
+Repite el ciclo y esta vez toca el fondo negro mientras se conecta. En ambos
+casos debe aparecer Android Auto al llegar la imagen. Comprueba el desbloqueo
+si Android pide el PIN.
 
 ## Charge to Connect en la versión 1.1.4
 
@@ -35,7 +62,7 @@ Se superaron las 19 comprobaciones de los scripts de distribución y las
 pruebas de la guía web en Chromium con nueve anchos de ventana, de 320 a
 1920 píxeles. La guía también se comprobó con JavaScript desactivado.
 
-### Pruebas que requieren la tablet y el coche
+## Pruebas de la versión 1.1.5 que requieren la tablet y el coche
 
 Con el vehículo parado, comprueba el modo en **Energía**. La tablet debe estar encendida.
 Si usas una fuente USB con varias salidas, verifica que la alimentación llegue al mismo
@@ -43,10 +70,11 @@ puerto que vas a usar en el coche.
 
 | Prueba en el vehículo | Qué observar |
 | --- | --- |
+| Actualizar desde 1.1.4 | Se conservan el interruptor, el móvil y la configuración de pantalla. El margen pasa a tres segundos. |
 | Actualizar desde 1.1.3 | El modo sigue apagado hasta que lo actives. El móvil y los ajustes anteriores se conservan. |
 | Preparar la conexión | Completa **Sin cables** hasta ver el mapa. Activa el modo y deja TabRuta abierta. |
 | Corte de dos segundos | Al volver la corriente se cancela el cierre. La proyección continúa. |
-| Corte de más de cinco segundos | Se cierran la sesión, la reproducción y la búsqueda. Con permiso de bloqueo se apaga la pantalla. Sin él se aplica el tiempo de espera del sistema. |
+| Corte de más de tres segundos | Se cierran la sesión, la reproducción y la búsqueda. Con permiso de bloqueo se apaga la pantalla. Sin él se aplica el tiempo de espera del sistema. |
 | Abrir sin cargador | Tras despertar la pantalla a mano, **Esperando corriente** permite llegar a Energía y desactivar el modo. No se repite el bloqueo. |
 | Arrancar con la batería llena o limitada | Se enciende la pantalla. Si Android exige el PIN, desbloquea. Se intenta recuperar solo el teléfono elegido que ya proyectó y sigue vinculado. |
 | Repetir con Bluetooth apagado | La tablet no debe seleccionar otro dispositivo. Vuelve a activar Bluetooth en la pantalla Conexión. |
@@ -64,7 +92,7 @@ alimentación auxiliar del adaptador. Algunos vehículos cortan la salida con re
 La APK 1.1.2 exigía Android 11 (API 30). La 1.1.3 admite Android 10 (API 29)
 y conserva el identificador de aplicación y la firma de las versiones anteriores.
 Si aparece un error al analizar el paquete en una S5e con Android 10, abre
-`TabRuta-1.1.4.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.4).
+`TabRuta-1.1.5.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.5).
 Falta validar la conexión inalámbrica, el sonido y la proyección en una S5e física.
 
 | Comprobación | Resultado |
@@ -99,14 +127,14 @@ componente se carga después del servicio de conexión en el arranque comprobado
 | APK de distribución | Firma v3 comprobada con `apksigner`. Las 10 bibliotecas ARM64 y el paquete superaron las comprobaciones de alineación para páginas de 16 KB. |
 | Emulador de Android 15, versión anterior | En la versión 1.1.0 se actualizó la 1.0.0 de depuración x86_64. Se verificaron el inicio, el diálogo de ubicación, la búsqueda de teléfonos y el acceso a Ayuda a 1280 × 800. |
 | Inhouse Services Updater | El verificador confirmó los 26 archivos de la revisión fijada. Pasaron 28 pruebas de JavaScript y 39 de Python del repositorio original. Se probó la interfaz extraída de la APK en Chromium con catálogos y puente nativo simulados. |
-| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.4) sin desinstalar la anterior. |
+| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.5) sin desinstalar la anterior. |
 | Empaquetado y publicación simulada | 13 pruebas superadas con Python y Git local. |
 | Interfaz web | 9 anchos de pantalla probados en Chromium, con navegación por teclado y comprobaciones en modo oscuro. |
 | Galaxy Tab S8 y teléfono | Falta comprobar la proyección, el sonido y las llamadas con ambos dispositivos físicos. |
 
 La huella SHA-256 del certificado de firma de esta distribución es
 `19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2`.
-Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.4.apk`.
+Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.5.apk`.
 La huella del archivo, que cambia con cada compilación, figura en la web
 de descarga y en `SHA256SUMS.txt`.
 

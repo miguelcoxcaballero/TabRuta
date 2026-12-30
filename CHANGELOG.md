@@ -1,3 +1,10 @@
+# TabRuta 1.1.5
+
+- Al quitar la corriente, el apagado automático pasa de 5 a 3 segundos. Si vuelve antes, se conserva la conexión.
+- Con Charge to Connect, al volver la corriente solo verás un indicador sobre fondo negro hasta que aparezca Android Auto.
+- Toca la pantalla para ver el progreso en TabRuta. La conexión sigue en marcha.
+- Si el móvil tarda demasiado o falla el enlace, un aviso discreto permite revisar la conexión.
+
 # TabRuta 1.1.4
 
 - Añade Energía → Charge to Connect. Empieza desactivado y se configura en la tablet.

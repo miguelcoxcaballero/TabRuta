@@ -54,10 +54,12 @@ async function check(browser, url, width) {
       ).size,
     })), {width, images: true, anchors: [], ids: true});
     assert.equal(await page.locator("#apk").getAttribute("href"),
-      "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.4/TabRuta-1.1.4.apk");
-    assert.equal(await page.locator(".specs dd").first().textContent(), "1.1.4");
+      "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.5/TabRuta-1.1.5.apk");
+    assert.equal(await page.locator(".specs dd").first().textContent(), "1.1.5");
     assert.equal(await page.locator(".capture[data-title='Energía'] img").count(), 1);
     assert.match(await page.locator("#energia").textContent(), /Charge to Connect/);
+    assert.match(await page.locator("#energia").textContent(), /Tras 3 segundos sin corriente/);
+    assert.match(await page.locator("#energia").textContent(), /círculo sobre fondo negro.*primera imagen.*Toca la pantalla.*sin interrumpir la conexión/);
     assert.equal(await page.locator(".specs dd").nth(2).textContent(), "Android 10+");
     assert.match(await page.locator("#size").textContent(), /^\d+,\d MB$/);
     assert(await page.locator("nav a[href='#guia']").isVisible());

@@ -128,6 +128,7 @@ internal class TabletOptions(
         }
         body.addView(card, ui.lp())
         body.addView(ui.section("Al encender el coche"))
+        body.addView(ui.note("Verás un indicador sobre fondo negro hasta que aparezca Android Auto. Toca la pantalla para ver el progreso sin interrumpir la conexión."))
         when {
             WirelessSession.hasReturnTarget(ctx) -> body.addView(ui.note(
                 "Se encenderá la pantalla y TabRuta intentará conectar el último móvil por Bluetooth y Wi-Fi."))
@@ -138,7 +139,7 @@ internal class TabletOptions(
                 bluetooth).view, ui.lp())
         }
         body.addView(ui.section("Al quitar el contacto"))
-        body.addView(ui.note("Tras 5 segundos sin corriente se cierran Android Auto y el audio. TabRuta deja de buscar el móvil hasta que vuelva la corriente."))
+        body.addView(ui.note("Tras ${ChargePhase.GRACE_SECONDS} segundos sin corriente se cierran Android Auto y el audio. TabRuta deja de buscar el móvil hasta que vuelva la corriente."))
         val lock = ui.Action(R.drawable.ruta_power_settings_new,
             if (grant) "Quitar permiso de bloqueo" else "Apagar la pantalla al aparcar",
             if (grant) "Bloqueo automático permitido. Si tienes PIN, Android lo pedirá al volver."

@@ -26,6 +26,7 @@ internal class WirelessPanel(
     private val ui = home.ui
     private val body = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL }
     private val content = ui.vertical()
+    private val connecting = ui.label("Conectando…", 18, ui.textColor, 500).apply { visibility = View.GONE }
     private val status = ui.label("", 16, ui.secondary).apply {
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         setLineSpacing(ui.dp(2).toFloat(), 1.07f)
@@ -38,6 +39,7 @@ internal class WirelessPanel(
     init {
         with(ui) {
             val page = page("Sin cables")
+            page.addView(connecting, lp().apply { bottomMargin = dp(6) })
             page.addView(status, lp())
             page.addView(loading, lp(FULL, 6).apply { topMargin = dp(18); bottomMargin = dp(4) })
             page.addView(content, lp())
@@ -46,6 +48,11 @@ internal class WirelessPanel(
     }
 
     fun open() = home.showWireless(body)
+
+    fun showChargeProgress(step: LinkStep) {
+        connecting.visibility = if (ChargeLaunch.details && step != LinkStep.IDLE && step != LinkStep.FAILED)
+            View.VISIBLE else View.GONE
+    }
 
     private fun begin(copy: String, busy: Boolean) {
         content.removeAllViews()
@@ -77,6 +84,7 @@ internal class WirelessPanel(
     }
 
     fun phones(state: PhoneList) = with(ui) {
+        showChargeProgress(LinkStep.IDLE)
         val pairing = state.pairing != null
         begin(state.message ?: when {
             state.items.isNotEmpty() -> "Elige tu móvil. Si es la primera vez, confirma el código en las dos pantallas."
@@ -124,6 +132,7 @@ internal class WirelessPanel(
 
     fun progress(p: LinkState) = with(ui) {
         val phone = p.phone ?: return@with
+        showChargeProgress(p.step)
         val label = PhonePickerPolicy.label(phone)
         val waiting = p.step == LinkStep.ASSISTING
         val failure = p.step == LinkStep.FAILED

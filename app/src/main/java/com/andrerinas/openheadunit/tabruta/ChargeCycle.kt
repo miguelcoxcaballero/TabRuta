@@ -30,6 +30,7 @@ internal enum class ChargePhase {
     }
 
     companion object {
-        const val GRACE_MS = 5_000L
+        const val GRACE_SECONDS = 3
+        const val GRACE_MS = GRACE_SECONDS * 1_000L
     }
 }

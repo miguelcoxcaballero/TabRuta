@@ -246,6 +246,18 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     internal fun showWireless(content: LinearLayout) = show(Destination.CONNECT, ui.scroll(content), true)
     fun showConnection() = show(Destination.CONNECT, connection)
 
+    /** The decoder is starting behind this page. Keep its surface alive until the first frame. */
+    internal fun showStarting() {
+        heading.text = "Conectando…"
+        caption.text = "Preparando la imagen de Android Auto…"
+        progress.visibility = VISIBLE
+        art.visibility = GONE
+        divider.visibility = GONE
+        secondary.view.visibility = GONE
+        stop.visibility = GONE
+        primary.set(R.drawable.ruta_devices, "Ver conexión", "Abre los detalles de la conexión en TabRuta.")
+    }
+
     private fun show(page: Destination, view: View, pairing: Boolean = false) {
         showingWireless = pairing
         destination = page
@@ -276,26 +288,29 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         }
         state = decision.status
         val live = state == Status.ACTIVE_SESSION
+        val waking = ChargeLaunch.details && WirelessSession.hasReturnTarget(context) && !live &&
+            WirelessSession.state.value.step != LinkStep.FAILED
         val busy = state in setOf(Status.CONNECTING, Status.RECONNECTING, Status.SEARCHING)
         val wireless = s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.NATIVE
         val medium = if (decision.primary == HomePrimaryPolicy.Connection.USB) "USB" else "Wi-Fi"
         heading.text = when {
             ChargeToConnect.phase.value == ChargePhase.GRACE -> "Se ha cortado la corriente"
             live -> "Teléfono conectado"
-            busy -> "Conectando…"
+            busy || waking -> "Conectando…"
             found -> "Teléfono detectado"
             else -> "Conecta tu teléfono"
         }
         caption.text = when {
-            ChargeToConnect.phase.value == ChargePhase.GRACE -> "En 5 segundos se cerrará Android Auto. Puedes cancelarlo en Energía."
+            ChargeToConnect.phase.value == ChargePhase.GRACE -> "En ${ChargePhase.GRACE_SECONDS} segundos se cerrará Android Auto. Puedes cancelarlo en Energía."
             live -> "Android Auto por $medium · ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
             busy -> decision.stage?.let { context.getString(it.label) } ?: "Acepta la conexión en el teléfono."
+            waking -> "Esperando la respuesta de Android Auto."
             found -> "Selecciona Por USB y concede acceso en los dos dispositivos."
             wireless -> "Pulsa Sin cables para elegir tu móvil o vincular uno nuevo."
             else -> "Elige cómo quieres usar Android Auto en esta tablet."
         }
-        art.visibility = if (busy) GONE else VISIBLE
-        progress.visibility = if (busy) VISIBLE else GONE
+        art.visibility = if (busy || waking) GONE else VISIBLE
+        progress.visibility = if (busy || waking) VISIBLE else GONE
         divider.visibility = if (busy && !wireless) GONE else VISIBLE
         secondary.view.visibility = if (busy && !wireless) GONE else VISIBLE
         when {

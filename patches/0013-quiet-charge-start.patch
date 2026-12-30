@@ -1,0 +1,87 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
+@@ -1,6 +1,7 @@
+ package com.andrerinas.openheadunit.main
+ 
+ import com.andrerinas.openheadunit.tabruta.ChargeToConnect
++import com.andrerinas.openheadunit.tabruta.ChargeCover
+ import android.Manifest
+ import android.animation.ObjectAnimator
+ import android.animation.PropertyValuesHolder
+@@ -194,6 +195,7 @@
+         }
+         enableEdgeToEdge()
+         setContentView(R.layout.activity_main)
++        ChargeCover.home(this)
+         if (Build.VERSION.SDK_INT >= 26) {
+             lifecycleScope.launch {
+                 repeatOnLifecycle(Lifecycle.State.STARTED) {
+@@ -258,6 +260,7 @@
+ 
+         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+             override fun handleOnBackPressed() {
++                if (com.andrerinas.openheadunit.tabruta.ChargeLaunch.reveal()) return
+                 // While the full-screen overlay is up, treat Back as cancel so the
+                 // user isn't trapped if a manual connection attempt hangs. Pill
+                 // mode is non-blocking, so Back falls through to its normal
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
+@@ -1,6 +1,7 @@
+ package com.andrerinas.openheadunit.aap
+ 
+ import com.andrerinas.openheadunit.tabruta.ChargeToConnect
++import com.andrerinas.openheadunit.tabruta.ChargeCover
+ import android.content.BroadcastReceiver
+ import android.app.KeyguardManager
+ import android.content.Context
+@@ -160,6 +161,7 @@
+     private var isSurfaceSet = false
+     private var ownedSurface: android.view.Surface? = null
+     private var overlayState = OverlayState.STARTING
++    private var chargeCover: ChargeCover? = null
+     private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
+     private val isProjectionPausedByDevice: Boolean
+         get() = commManager.isProjectionVideoFocusSuppressed
+@@ -1465,9 +1467,11 @@
+             loadingOverlay?.scaleX = -1.0f
+         }
+ 
++        chargeCover = ChargeCover.video(this)
+         // [FIX] If we are already connected and frames are flowing (e.g. activity recreation),
+         // hide the overlay immediately to prevent the "Android Auto is starting" flicker.
+         if (commManager.isConnected && videoDecoder.lastFrameRenderedMs > 0) {
++            chargeCover?.firstFrame()
+             loadingOverlay?.visibility = View.GONE
+             overlayState = OverlayState.HIDDEN
+         }
+@@ -1948,6 +1952,7 @@
+      * ending - which is exactly the kind of line these logs get read literally for.
+      */
+     private fun hideReconnectingOverlay(reason: String) {
++        if (reason == "frames resumed") chargeCover?.firstFrame()
+         AppLog.i("Hiding reconnecting overlay - $reason")
+         if (reason == "frames resumed") disconnectNoticeShown = false
+         overlayState = OverlayState.HIDDEN
+@@ -2209,8 +2214,11 @@
+         findViewById<View>(R.id.loading_custom_text_overlay)?.visibility = View.GONE
+ 
+         // Now hide the overlay — if no custom video, do a smooth fade
++        // The charging cover was already opaque. Fading the default title now would flash
++        // another loading screen between the spinner and the first decoded frame.
++        val wasCharging = chargeCover?.firstFrame() == true
+         val hasCustomVideo = settings.loadingScreenMediaType == "video"
+-        if (hasCustomVideo) {
++        if (wasCharging || hasCustomVideo) {
+             // Direct hide — animation won't work with SurfaceView
+             loadingOverlay?.visibility = View.GONE
+             touchOverlayView?.requestFocus()
+@@ -2587,6 +2595,9 @@
+             return true
+         }
+         lockedGesture = null
++        // Keep taps on the startup screen local, even on Android versions that send
++        // remote input directly from dispatchTouchEvent before calling super.
++        if (chargeCover?.consume(ev) == true) return true
+         noteUseForIdleRelock()
+         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+             consumeGestureUntilUp = false

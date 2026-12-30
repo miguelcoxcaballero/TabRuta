@@ -76,6 +76,7 @@ class TabletController(
     }
     private val returnHome = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+            if (ChargeLaunch.reveal()) return
             screen?.showConnection()
         }
     }
@@ -135,6 +136,7 @@ class TabletController(
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 WirelessSession.state.collect { p ->
                     val home = screen ?: return@collect
+                    if (p.step == LinkStep.FAILED) ChargeLaunch.needsHelp()
                     if (p.step != LinkStep.IDLE) {
                         phones?.close()
                         phones = null
@@ -152,6 +154,7 @@ class TabletController(
                 host.requireActivity().onBackPressedDispatcher.addCallback(returnHome)
                 if (!ChargeToConnect.blocked(ctx)) phones?.resume()
                 if (screen?.destination == Destination.POWER) options?.power()
+                screen?.let(ChargeCover::resume)
             }
 
             override fun onPause(owner: LifecycleOwner) {
@@ -172,7 +175,7 @@ class TabletController(
                     }
                 }
                 wasPairing = home.showingWireless
-                updates?.idle(!ChargeToConnect.blocked(ctx) && !wasPairing && !App.provide(ctx).commManager.isBusy)
+                updateAvailability()
                 returnHome.isEnabled = inSettings
                 options?.silence()
             }
@@ -197,6 +200,18 @@ class TabletController(
             home.onDisconnect = { service(AapService.ACTION_DISCONNECT) }
             home.onStopRadio = ::disableWireless
             if (restore != null) home.navigate(restore)
+            owner.lifecycleScope.launch {
+                ChargeLaunch.screen.collect {
+                    if (screen !== home) return@collect
+                    if (ChargeLaunch.covering) {
+                        popup?.dismiss()
+                        options?.destroy()
+                    }
+                    this@TabletController.panel?.showChargeProgress(WirelessSession.state.value.step)
+                    updateAvailability()
+                    refresh()
+                }
+            }
             owner.lifecycleScope.launch {
                 var waiting = ChargeToConnect.phase.value.waiting
                 ChargeToConnect.phase.collect { phase ->
@@ -234,8 +249,13 @@ class TabletController(
             if (screen?.showingWireless == true && WirelessSession.state.value.step == LinkStep.IDLE)
                 screen?.showConnection()
         }
-        updates?.idle(!ChargeToConnect.blocked(ctx) && screen?.showingWireless != true && !App.provide(ctx).commManager.isBusy)
+        updateAvailability()
         screen?.update(decision, found, settings)
+    }
+
+    private fun updateAvailability() {
+        updates?.idle(!ChargeLaunch.covering && !ChargeToConnect.blocked(ctx) &&
+            screen?.showingWireless != true && !App.provide(ctx).commManager.isBusy)
     }
 
     fun wireless() {

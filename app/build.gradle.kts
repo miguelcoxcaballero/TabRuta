@@ -77,12 +77,12 @@ android {
         applicationId = "io.github.miguelcoxcaballero.tabruta"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.1.4"
+        versionCode = 7
+        versionName = "1.1.5"
         ndk { abiFilters += if (emulator) "x86_64" else "arm64-v8a" }
 
         buildConfigField("String", "AVAILABLE_LOCALES", "\"es\"")
-        buildConfigField("String", "GIT_SHA", "\"TabRuta 1.1.4 / OHU dd8e61c\"")
+        buildConfigField("String", "GIT_SHA", "\"TabRuta 1.1.5 / OHU dd8e61c\"")
         buildConfigField("String", "FLAVOR", "\"tabruta\"")
     }
     externalNativeBuild {
