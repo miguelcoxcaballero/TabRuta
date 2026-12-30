@@ -2,15 +2,24 @@
   "schemaVersion": 1,
   "channel": "A",
   "latest": {
-    "version": "1.1.6",
-    "versionCode": 8,
-    "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.6/TabRuta-1.1.6.apk",
-    "apkSha256": "5a01385a7b603277fca16d564f81f7661e08114cb183cc8df129bc32eb2dd71b",
-    "apkSizeBytes": 22580973,
-    "changelog": "Android Auto local y ajuste de bordes negros",
-    "releasedAt": "2026-12-30T20:06:34+00:00"
+    "version": "1.1.7",
+    "versionCode": 9,
+    "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.7/TabRuta-1.1.7.apk",
+    "apkSha256": "c888e629515c095e70d771f33d21206a8bfecde6b3ee7af34a15c6d54a5e3298",
+    "apkSizeBytes": 22597621,
+    "changelog": "Zoom suave y diagnóstico de proyección local",
+    "releasedAt": "2026-12-30T20:50:48+00:00"
   },
   "releases": [
+    {
+      "version": "1.1.7",
+      "versionCode": 9,
+      "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.7/TabRuta-1.1.7.apk",
+      "apkSha256": "c888e629515c095e70d771f33d21206a8bfecde6b3ee7af34a15c6d54a5e3298",
+      "apkSizeBytes": 22597621,
+      "changelog": "Zoom suave y diagnóstico de proyección local",
+      "releasedAt": "2026-12-30T20:50:48+00:00"
+    },
     {
       "version": "1.1.6",
       "versionCode": 8,
