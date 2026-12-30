@@ -61,6 +61,47 @@ class ChargeServiceTest {
         }
     }
 
+    @Test fun nativeStartsOnceOnPowerAndInvalidatesOldCommandsOnParking() = monitor(false) {
+        val s = App.provide(app).settings
+        app.androidAutoFixture()
+        TabletProfile.accept(app, s)
+        advance(ChargePhase.GRACE_MS + 100)
+        TabletExecution.select(app, true)
+        assertEquals(ChargePhase.PARKED, phase)
+        assertEquals(0, launches())
+        cable(true)
+        cable(true)
+        assertEquals(1, launches())
+        val old = shadowOf(app).allStartedServices.single { it.component?.className == AapService::class.java.name }
+        assertEquals(AapService.ACTION_START_SELF_MODE, old.action)
+        assertEquals(TabletExecution.Stage.QUEUED, TabletExecution.stage.value)
+        assertEquals(ChargeLaunch.Screen.LOADING, ChargeLaunch.screen.value)
+        assertFalse(s.showsWifi())
+        assertFalse(s.showsUsb())
+        cable(false, 2999)
+        assertTrue(TabletExecution.connecting)
+        advance(1)
+        assertEquals(ChargePhase.PARKED, phase)
+        assertFalse(TabletExecution.admit(app, old))
+        cable(true)
+        assertEquals(2, launches())
+        assertFalse(TabletExecution.admit(app, old))
+        assertTrue(TabletExecution.admit(app, requireNotNull(TabletExecution.command(app))))
+        assertFalse(TabletExecution.admit(app, old))
+    }
+
+    @Test fun nativePowerWithNoGoogleAppLeavesThePhoneAndSettingsAlone() = monitor(false) {
+        TabletProfile.accept(app, App.provide(app).settings)
+        advance(ChargePhase.GRACE_MS + 100)
+        TabletExecution.select(app, true)
+        cable(true)
+        assertEquals(0, launches())
+        assertEquals(ChargeLaunch.Screen.ATTENTION, ChargeLaunch.screen.value)
+        assertEquals(TabletExecution.Stage.SETUP, TabletExecution.stage.value)
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertEquals(LinkStep.IDLE, WirelessSession.state.value.step)
+    }
+
     @Test fun physicalCableIncludesFullBatteryAndProtectionLimit() {
         assertNull(ChargeToConnect.plugged(Intent(Intent.ACTION_BATTERY_CHANGED)))
         assertNull(ChargeToConnect.plugged(battery(-1)))

@@ -14,7 +14,7 @@ from comprobar_apk import check
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "docs/assets"
-SHOTS = ("inicio", "moviles", "pantalla", "audio", "energia", "ayuda", "noche", "llamadas", "enlace")
+SHOTS = ("inicio", "moviles", "pantalla", "audio", "energia", "ejecucion", "ayuda", "noche", "llamadas", "enlace")
 
 
 def details(page, apk):

@@ -1,11 +1,11 @@
 # TabRuta
 
 Receptor nativo y experimental de Android Auto para las **Samsung Galaxy Tab S8, S5e y S6 Lite**.
-Instala la APK en la tablet. El móvil ejecuta Android Auto y proyecta las apps
-compatibles. La tablet muestra el vídeo a pantalla completa, envía los toques
-y puede reproducir la música y las indicaciones.
+Instala TabRuta en la tablet. En **Ejecución** puedes elegir el teléfono o
+probar la aplicación de Android Auto de Google en la propia tablet. El receptor
+muestra el vídeo a pantalla completa, envía los toques y reproduce el audio.
 
-[TabRuta 1.1.5 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.5) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
+[TabRuta 1.1.6 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.6) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
 
 ![Inicio de TabRuta](docs/assets/inicio.webp)
 
@@ -19,12 +19,12 @@ elige **Actualizar** sin desinstalar. Se conservan las preferencias de audio,
 los vínculos Bluetooth de Android y los perfiles elegidos manualmente.
 
 La APK requiere Android 10 o superior y un sistema ARM64. En la página de
-la versión, elige **TabRuta-1.1.5.apk**. Si el navegador integrado se queda
+la versión, elige **TabRuta-1.1.6.apk**. Si el navegador integrado se queda
 al 100 %, abre la página en Chrome o Samsung Internet. Solo se puede instalar
 el archivo cuando el navegador ha finalizado la descarga.
 
 **Si en la S5e ves «There was a problem while parsing the package»**, comprueba
-el nombre del archivo en Descargas. En Android 10 abre **TabRuta-1.1.5.apk**
+el nombre del archivo en Descargas. En Android 10 abre **TabRuta-1.1.6.apk**
 o una versión posterior compatible. La 1.1.2 requería Android 11.
 Si el error persiste, comprueba el tamaño y la huella de la descarga.
 
@@ -34,10 +34,38 @@ Si el error persiste, comprueba el tamaño y la huella de la descarga.
 | Galaxy Tab S5e Wi-Fi SM-T720 y LTE SM-T725 con Android 10 u 11 | 2560 × 1600 | 720p |
 | Galaxy Tab S6 Lite de 2020, 2022 o 2024 | 2000 × 1200 | 720p |
 
-Los tres perfiles solicitan 60 fps. La tasa real depende del móvil y de la conexión.
+Los tres perfiles solicitan 60 fps. La tasa real depende del dispositivo que ejecuta Android Auto.
 La [guía de Samsung de la S5e, páginas 99 y 100](https://downloadcenter.samsung.com/content/UM/202104/20210429112908730/SM-T72X_UM_Open_RR_Spa_Rev.1.0_210413.pdf#page=99)
 describe Wi-Fi Direct y Bluetooth. La tablet no necesita SIM. Falta validar la
 proyección y la reconexión con los equipos físicos de cada modelo.
+
+## Ejecución
+
+**Conexión a un móvil** es la opción inicial. Pulsa **Elegir otro móvil** para
+cambiar de teléfono. La app pide confirmación antes de cerrar una sesión activa.
+Al volver desde la ejecución local se conservan el teléfono y la ruta anterior.
+
+### Android Auto en la propia tablet
+
+1. Con el vehículo parado, abre **Ejecución → Ejecución nativa**. En una ventana estrecha, la pestaña inferior se llama **Modo**. Si Android Auto ya está instalado, ve al paso 3. Si está desactivado, abre su ficha y pulsa **Activar**.
+2. Prueba **Abrir Google Play**. Si Play indica que el dispositivo es incompatible, **Descargar última versión** busca la edición estable más reciente de [Android Auto en APKMirror](https://www.apkmirror.com/apk/google-inc/android-auto/) para ARM64 según la versión de Android y la densidad de la pantalla. Si cambia la web o la consulta falla, se abre la ficha de la versión o el listado. Pulsa **Download APK Bundle** y guarda el archivo. Vuelve a TabRuta, pulsa **Importar paquete** y elige el `.apkm` completo de Descargas. Android te puede pedir permiso para instalar desde TabRuta. Revisa la confirmación de Android y retira ese permiso al acabar.
+3. Abre **Ajustes de Android Auto** en la tablet, pulsa diez veces **Versión** y acepta las opciones de desarrollador. En los coches conectados anteriormente, comprueba que se permite añadir coches nuevos. En **⋮** pulsa **Iniciar servidor de la unidad principal**. Debería aparecer una notificación de Android Auto.
+4. Vuelve a TabRuta, pulsa **Iniciar Android Auto** y acepta los avisos de Google. Usa una red de confianza y detén el servidor desde el mismo menú al terminar. Activar o detener el servidor depende de Android Auto. Si se detiene, tendrás que volver a iniciarlo.
+
+El modo local usa el [servidor de proyección de Android Auto](https://developer.android.com/training/cars/testing/dhu) en `127.0.0.1:5277`. La aplicación de Google se encarga de la interfaz, las aplicaciones compatibles y la codificación. La tablet también decodifica el vídeo. En este modo necesita sus propias aplicaciones, ubicación y conexión de datos para las funciones en línea. Las llamadas y mensajes del S24 no se transfieren.
+
+**Compatibilidad experimental.** Google [documenta teléfonos compatibles](https://support.google.com/androidauto/answer/6348019?hl=es). Instalar el paquete en una Galaxy Tab no garantiza el acceso a la proyección. Algunas versiones exigen que Android Auto venga integrado en el sistema o tenga permisos de proyección. Si los ajustes no se abren, el servidor no inicia o el sistema rechaza la conexión, vuelve a **Ejecución → Conexión a un móvil**. TabRuta no modifica Android Auto ni concede permisos de sistema.
+
+Puedes usar **Importar paquete** con un archivo completo `.apkm` o una `.apk` de Android Auto. TabRuta comprueba el identificador, el certificado de firma de Google, la versión mínima de Android y que se trate de una actualización si ya lo tienes. Android comprueba las partes al instalarlas. No se necesita otro instalador.
+
+![Ejecución en TabRuta](docs/assets/ejecucion.webp)
+
+### Quitar el borde negro
+
+En **Pantalla**, activa **Remove Android Auto’s black borders** antes de conectar. Viene desactivado. Durante la carga, TabRuta busca un marco fino en dos fotogramas consecutivos. Mide los tramos rectos para conservar las esquinas curvas y ajusta las coordenadas táctiles. Si la escena es demasiado oscura o no hay dos medidas fiables en 480 ms, conserva el tamaño original. Una vez visible el vídeo, la aplicación no vuelve a analizarlo ni cambia el zoom. El ajuste es independiente de **Llenar la pantalla**, que controla la relación de aspecto.
+
+
+## Conexión a un móvil
 
 ### Cable USB-C
 
@@ -99,7 +127,7 @@ por IP del móvil → Abrir lista**. Detén el servidor cuando termines.
 
 ## Charge to Connect
 
-1. Con el coche parado, conecta el móvil una vez por **Sin cables** hasta ver Android Auto.
+1. Con el coche parado, conecta el móvil una vez por **Sin cables** hasta ver Android Auto. En ejecución nativa, inicia primero el servidor en la tablet. TabRuta intentará usarlo al volver la corriente si sigue activo.
    Deja Bluetooth, Wi-Fi y los permisos inalámbricos disponibles. Si pulsas **Pausar Wi-Fi**,
    vuelve a activar la conexión antes de aparcar.
 2. En la tablet abre **Energía → Charge to Connect**. Viene desactivado. Usa una toma USB
@@ -171,7 +199,7 @@ Android Auto. En ese caso empareja el teléfono con la radio para el audio.
 
 ### Si hay saltos o el teléfono se calienta
 
-Android Auto sigue dibujando y codificando en el móvil. La tablet da prioridad
+Con un móvil, Android Auto dibuja y codifica en el teléfono. La tablet da prioridad
 a su decodificador de hardware con salida directa a pantalla, gestiona los
 toques, reproduce el audio y puede recibir el micrófono. En 2,4 GHz o ante una
 conexión lenta, el receptor puede limitar el perfil a 720p y 30 fps.
@@ -245,13 +273,13 @@ Guarda los cambios en la rama `main` y elige una carpeta de salida vacía.
 ```sh
 python3 scripts/comprobar_apk.py app/build/outputs/apk/release/app-release.apk
 python3 -m unittest discover -s scripts -b
-python3 scripts/empaquetar.py ../entrega-1.1.5
+python3 scripts/empaquetar.py ../entrega-1.1.6
 ```
 
 El ZIP de publicación contiene un Git bundle, el instalador, las fuentes con el
 motor original, las huellas SHA-256 y un asistente para GitHub CLI. Al empaquetar
 se obtiene también el código de FFmpeg si falta en la caché. El asistente
-está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.5.
+está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.6.
 El comando manual de GitHub Actions `adjuntar.yml` comprueba la huella de
 `SHA256SUMS.txt` y la rama específica de la entrega antes de añadir los archivos
 a una versión que ya existe. Solo adjunta archivos ausentes. No sustituye una APK,

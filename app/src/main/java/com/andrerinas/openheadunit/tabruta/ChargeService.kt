@@ -148,7 +148,9 @@ internal class ChargeService : Service() {
             ChargePhase.POWERED -> {
                 releaseHold()
                 if (returning) ChargeToConnect.wake(this)
-                ChargeToConnect.startReceiver(this)
+                if ((returning || old == ChargePhase.UNLOCK) && TabletExecution.local(this))
+                    TabletExecution.request(this)
+                else ChargeToConnect.startReceiver(this)
                 if (old == ChargePhase.OFF) WirelessSession.onAvailable(this)
             }
             ChargePhase.OFF -> Unit
@@ -176,7 +178,7 @@ internal class ChargeService : Service() {
             tapRequired -> "Toca para abrir TabRuta y reanudar la conexión."
             phase == ChargePhase.GRACE -> "Sin corriente. Se cerrará Android Auto en ${ChargePhase.GRACE_SECONDS} segundos."
             phase == ChargePhase.PARKED -> "En reposo · Esperando corriente."
-            phase == ChargePhase.UNLOCK -> "Desbloquea la tablet para conectar el móvil."
+            phase == ChargePhase.UNLOCK -> "Desbloquea la tablet para iniciar Android Auto."
             else -> "Se cerrará Android Auto al quitar la corriente."
         }
         val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java),

@@ -17,13 +17,13 @@ OWNER = "miguelcoxcaballero"
 REPO = f"{OWNER}/TabRuta"
 GIT_URL = f"https://github.com/{REPO}.git"
 API = f"repos/{REPO}"
-TAG = "v1.1.5"
-VERSION_CODE = 7
+TAG = "v1.1.6"
+VERSION_CODE = 8
 EXPECTED_APK = ""  # Inserted by empaquetar.py after verifying the signed APK.
 BASE = Path(__file__).resolve().parent
 BUNDLE = "TabRuta.bundle"
-APK = "TabRuta-1.1.5.apk"
-SOURCE = "TabRuta-fuentes-1.1.5.zip"
+APK = "TabRuta-1.1.6.apk"
+SOURCE = "TabRuta-fuentes-1.1.6.zip"
 CHECKSUM = "SHA256SUMS.txt"
 ASSETS = [APK, SOURCE, CHECKSUM]
 PAGES = {"branch": "main", "path": "/docs"}
@@ -135,7 +135,7 @@ def publish_catalog(path, commit, remote, apk_url, digest, size):
             (stage / relative).write_text(run("git", "show", f"{commit}:{relative}", cwd=path) + "\n", encoding="utf-8")
         before_b = (updates / "B.json").read_bytes()
         publisher = runpy.run_path(str(path / tool))
-        publisher["write_release"](stage, manifest, "Arranque en negro y apagado en 3 segundos", "A")
+        publisher["write_release"](stage, manifest, "Android Auto local y ajuste de bordes negros", "A")
         if (updates / "B.json").read_bytes() != before_b:
             raise RuntimeError("El canal B debe conservarse intacto.")
         catalog = json.loads((stage / name).read_text(encoding="utf-8"))
@@ -180,9 +180,9 @@ def publish(path, commit, sums):
         if api(f"{API}/git/ref/tags/{TAG}", missing_ok=True):
             raise RuntimeError("Existe una etiqueta sin versión publicada. Se ha conservado intacta.")
         run("gh", "release", "create", TAG, *ASSETS, "--repo", REPO, "--target", commit,
-            "--title", "TabRuta 1.1.5 · Arranque con pantalla negra", "--notes",
-            "APK para Android 10+ ARM64. Instálala en la tablet. Activa Energía → Charge to Connect tras conectar el móvil una vez por Sin cables. El cierre se activa tras 3 segundos sin corriente. "
-            "Al volver la corriente verás un círculo sobre fondo negro hasta que aparezca Android Auto. Toca para ver el progreso sin interrumpir la conexión. "
+            "--title", "TabRuta 1.1.6 · Ejecución y ajuste de bordes", "--notes",
+            "APK para Android 10+ ARM64. Puedes quitar el marco negro desde Pantalla. Desde Ejecución puedes cambiar de móvil o probar Android Auto en la propia tablet. "
+            "El modo local requiere la aplicación de Google, que se obtiene por separado, y activar su servidor de la unidad principal. "
             "Versión experimental. La proyección con una S5e o S8 física está pendiente de comprobación. "
             "Se incluyen fuentes y huellas SHA-256.")
         release = api(f"{API}/releases/tags/{TAG}")

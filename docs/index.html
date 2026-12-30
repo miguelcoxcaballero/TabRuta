@@ -51,13 +51,13 @@
       </div>
       <div class="appicon"><img width="180" height="180" src="./assets/icon.svg" alt=""></div>
       <dl class="specs">
-        <div><dt>Versión</dt><dd>1.1.5</dd></div>
-        <div><dt>Tamaño</dt><dd id="size">22,5 MB</dd></div>
+        <div><dt>Versión</dt><dd>1.1.6</dd></div>
+        <div><dt>Tamaño</dt><dd id="size">22,6 MB</dd></div>
         <div><dt>Requiere</dt><dd>Android 10+</dd></div>
         <div><dt>Arquitectura</dt><dd>ARM64</dd></div>
       </dl>
       <div class="actions">
-        <a class="primary" id="apk" href="https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.5/TabRuta-1.1.5.apk"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK</a>
+        <a class="primary" id="apk" href="https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.6/TabRuta-1.1.6.apk"><svg aria-hidden="true"><use href="#i-download"/></svg>Descargar APK</a>
         <a class="text-button" href="#guia">Cómo conectar <svg aria-hidden="true"><use href="#i-arrow_forward"/></svg></a>
       </div>
       <p class="note">Instálala en la tablet. Si ya usas TabRuta, pulsa Actualizar.</p>
@@ -97,6 +97,12 @@
             <span>Energía</span>
           </li>
           <li>
+            <a class="capture" href="./assets/ejecucion.webp" data-title="Ejecución" aria-label="Ampliar captura de Ejecución">
+              <img src="./assets/ejecucion.webp" width="2560" height="1600" alt="Elige un teléfono o configura Android Auto en la tablet." loading="lazy">
+            </a>
+            <span>Ejecución</span>
+          </li>
+          <li>
             <a class="capture" href="./assets/ayuda.webp" data-title="Ayuda" aria-label="Ampliar captura de Ayuda">
               <img src="./assets/ayuda.webp" width="2560" height="1600" alt="Consulta cómo conectar el teléfono y revisa los permisos." loading="lazy">
             </a>
@@ -117,7 +123,7 @@
     <div class="sections">
       <div class="overview">
         <h2>Acerca de esta aplicación</h2>
-        <p>Conecta tu móvil Android y usa la pantalla táctil de la Tab S8 para ver tus mapas, controlar la música y hablar con el asistente. Las aplicaciones compatibles se ejecutan en el teléfono.</p>
+        <p>Usa la pantalla táctil de tu Galaxy Tab para ver tus mapas, controlar la música y hablar con el asistente. En <strong>Ejecución</strong> puedes elegir otro móvil o <a href="#ejecucion">probar Android Auto en la tablet</a>.</p>
         <p>La tablet adapta el vídeo a los 2560 × 1600 píxeles de la pantalla. En la Tab S8 solicita 1080p a 60 fps. Si se calienta el móvil, prueba <strong>Pantalla → Menos consumo</strong> para reducir la resolución a 720p manteniendo el objetivo de 60 fps.</p>
       </div>
       <section id="guia" aria-labelledby="connect">
@@ -151,13 +157,22 @@
         <div class="questions">
         <details><summary>¿Cómo instalo y verifico la APK?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
           <p>Descarga la APK en la tablet. Si se queda al 100 %, abre la página de la versión en Chrome o Samsung Internet. En Mis archivos, ábrela y toca <strong>Actualizar</strong> si ya tienes TabRuta. Así conservas tus preferencias y las vinculaciones de Android.</p>
-          <p>Si tu S5e tiene Android 10 y aparece un error al analizar el paquete, abre <strong>TabRuta-1.1.5.apk</strong>. La versión 1.1.2 requería Android 11.</p>
+          <p>Si tu S5e tiene Android 10 y aparece un error al analizar el paquete, abre <strong>TabRuta-1.1.6.apk</strong>. La versión 1.1.2 requería Android 11.</p>
           <p>Si Android lo solicita, permite instalar desde Mis archivos. Puedes retirar el permiso después. Respeta las advertencias de seguridad de tu dispositivo.</p>
-          <p>Comprueba que el paquete es <code>io.github.miguelcoxcaballero.tabruta</code>. El archivo y su huella están en <a href="https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.5">GitHub Releases</a>.</p>
-          <div class="integrity"><span>SHA-256 de la APK</span><code id="digest">f858c6195a49f866c8de9ab62c6735ac2b714d508ac83b0045727457b99a8d81</code><button type="button" id="copy" hidden>Copiar huella</button></div>
+          <p>Comprueba que el paquete es <code>io.github.miguelcoxcaballero.tabruta</code>. El archivo y su huella están en <a href="https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.6">GitHub Releases</a>.</p>
+          <div class="integrity"><span>SHA-256 de la APK</span><code id="digest">5a01385a7b603277fca16d564f81f7661e08114cb183cc8df129bc32eb2dd71b</code><button type="button" id="copy" hidden>Copiar huella</button></div>
+        </details>
+        <details><summary>¿Cómo quito el borde negro de Android Auto?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>Activa <strong>Pantalla → Remove Android Auto’s black borders</strong> antes de conectar. Durante la carga, TabRuta mide el marco, conserva las curvas y ajusta los toques. Si la imagen es demasiado oscura para medirlo, mantiene el tamaño original. No cambia el zoom durante la marcha.</p>
+        </details>
+        <details id="ejecucion"><summary>¿Puedo usar Android Auto sin móvil?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
+          <p>En <strong>Ejecución → Ejecución nativa</strong> puedes probar Android Auto de Google en la tablet. Es experimental. Instalarlo no garantiza que Google y el sistema permitan la proyección en una tablet.</p>
+          <p>Si falta Android Auto, prueba Google Play. Si la tablet figura como incompatible, <strong>Descargar última versión</strong> busca la versión estable de Android Auto para tu tablet en APKMirror. Si no encuentra la variante, abre la lista de versiones. Toca <strong>Download APK Bundle</strong> y guarda el .apkm completo. Vuelve a TabRuta y elige <strong>Importar paquete</strong>. Se comprueban el archivo y la firma antes de solicitar la confirmación de Android.</p>
+          <p>En <strong>Abrir ajustes de Android Auto</strong>, toca diez veces <strong>Versión</strong> y acepta las opciones de desarrollador. Comprueba que se admiten coches nuevos. En el menú ⋮ pulsa <strong>Iniciar servidor de la unidad principal</strong>. Cuando veas la notificación, vuelve a TabRuta y pulsa <strong>Iniciar Android Auto</strong>.</p>
+          <p>Usa una red de confianza. Detén el servidor desde el mismo menú al terminar. Si la tablet exige que Android Auto esté preinstalado, elige <strong>Conexión a un móvil</strong>. En ese modo podrás usar <strong>Elegir otro móvil</strong> sin borrar las vinculaciones.</p>
         </details>
         <details id="energia"><summary>¿Cómo enciendo Android Auto al arrancar el coche?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
-          <p>Completa una primera conexión por <strong>Sin cables</strong>. En la tablet activa <strong>Energía → Charge to Connect</strong>. Usa una toma USB que se apague al quitar el contacto y deja TabRuta abierta.</p>
+          <p>Completa una primera conexión por <strong>Sin cables</strong>. Para la ejecución nativa, el servidor de Android Auto debe estar activo en la tablet. En la tablet activa <strong>Energía → Charge to Connect</strong>. Usa una toma USB que se apague al quitar el contacto y deja TabRuta abierta.</p>
           <p>Tras 3 segundos sin corriente se cierran la proyección, el audio y la búsqueda del móvil. Para apagar la pantalla en ese momento, pulsa <strong>Apagar la pantalla al aparcar</strong> y permite el bloqueo. Sin permiso, Android usará su tiempo de espera.</p>
           <p>Al volver la corriente, verás un círculo sobre fondo negro hasta que aparezca la primera imagen de Android Auto. <strong>Toca la pantalla</strong> para ver el progreso en TabRuta sin interrumpir la conexión. Si el móvil tarda más de 75 segundos, verás un aviso tenue.</p>
           <p>Si tienes PIN, desbloquea la tablet. Si pulsaste Salir o reiniciaste la tablet, abre TabRuta de nuevo. Para retirar el permiso de bloqueo, vuelve a Energía.</p>
@@ -173,7 +188,7 @@
           <p>Las tres familias están pendientes de pruebas físicas con tu móvil. Si la reconexión es indispensable, pruébala antes de comprar.</p>
         </details>
         <details><summary>¿Qué calidad de imagen puedo esperar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
-          <p>La tablet decodifica el vídeo, adapta los controles a la pantalla y reproduce el audio. El teléfono ejecuta las apps de Android Auto, dibuja la imagen y la codifica. La opción de 1440p sigue en <strong>Pantalla → Máxima nitidez</strong>.</p>
+          <p>La tablet decodifica el vídeo, adapta los controles a la pantalla y reproduce el audio. En la conexión a un móvil, el teléfono ejecuta las apps de Android Auto, dibuja la imagen y la codifica. La opción de 1440p sigue en <strong>Pantalla → Máxima nitidez</strong>.</p>
           <p>Activa <strong>Pantalla → Mostrar FPS</strong> y vuelve a conectar. Entrada cuenta los fotogramas recibidos y Salida los que el decodificador entrega a la pantalla. Haz la prueba desplazando el mapa con el vehículo parado. Con imágenes estáticas es normal que ambas cifras bajen.</p>
           <p>Si la entrada cae durante el movimiento, prueba un cable USB-C de datos y el perfil de 720p. La red de 2,4 GHz o una conexión inestable pueden limitar la negociación a 30 fps. En Android 16, gira la tablet y maximiza TabRuta para usar todo el panel.</p>
         </details>
@@ -199,7 +214,7 @@
           <p>El micrófono permite hablar con el asistente y las notificaciones muestran los controles de sesión. Puedes omitir ambos y revisar los permisos en <strong>Ayuda → Diagnóstico y permisos</strong>.</p>
         </details>
         <details><summary>¿Qué aplicaciones puedo usar?<svg aria-hidden="true"><use href="#i-expand_more"/></svg></summary>
-          <p>Solo aparecen las apps y funciones que Android Auto permite en tu móvil. TabRuta es un receptor independiente. Necesitas un móvil compatible y, para el modo inalámbrico, soporte de Android Auto inalámbrico y Wi-Fi de 5 GHz.</p>
+          <p>Solo aparecen las apps y funciones que Android Auto permite en el dispositivo que lo ejecuta. Para la proyección desde un móvil sin cables necesitas un teléfono compatible con Android Auto inalámbrico y Wi-Fi de 5 GHz.</p>
           <p>La compatibilidad completa con una S5e o S8 física y tu modelo de teléfono todavía está pendiente de comprobación.</p>
         </details>
         </div>

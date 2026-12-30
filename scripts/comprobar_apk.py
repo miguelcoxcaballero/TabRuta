@@ -65,7 +65,7 @@ def check(apk):
     tool("apksigner", "verify", "--min-sdk-version", "29", "--max-sdk-version", "29", str(apk))
     tool("zipalign", "-c", "-P", "16", "4", str(apk))
     info = tool("aapt", "dump", "badging", str(apk))
-    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='7' versionName='1.1.5'",
+    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='8' versionName='1.1.6'",
                   "sdkVersion:'29'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
                   "launchable-activity: name='com.andrerinas.openheadunit.main.MainActivity'",
                   "native-code: 'arm64-v8a'"]:
@@ -83,6 +83,10 @@ def check(apk):
     manifest = tool("aapt", "dump", "xmltree", str(apk), "AndroidManifest.xml")
     components = re.split(r"^      E: ", manifest, flags=re.MULTILINE)
     check_charge(apk, components)
+    importer = [item for item in components if '"com.andrerinas.openheadunit.tabruta.AndroidAutoInstallActivity"' in item]
+    require(len(importer) == 1 and re.search(r"android:exported[^\n]*\)0x0\s", importer[0]) and
+            "intent-filter" not in importer[0], "La importación de Android Auto debe ser privada")
+    require('"com.google.android.projection.gearhead"' in manifest, "Falta la consulta de Android Auto")
     for name in ("UpdateActivity", "InstallActivity", "InstallReceiver", "UpdateFileProvider"):
         matches = [c for c in components if f'"com.inhouse.services.updater.{name}"' in c]
         require(len(matches) == 1 and re.search(r"android:exported[^\n]*\)0x0\s", matches[0]),
@@ -91,6 +95,8 @@ def check(apk):
             require('"io.github.miguelcoxcaballero.tabruta.update-provider"' in matches[0] and
                     "android:grantUriPermissions" in matches[0], "Falta el proveedor del instalador Inhouse")
     with zipfile.ZipFile(apk) as archive:
+        require(not any(n.lower().endswith((".apk", ".apkm")) for n in archive.namelist()),
+                "No se deben distribuir paquetes Android dentro de TabRuta")
         config = json.loads(archive.read("assets/updates/config.json"))
         require(config == {"appName": "TabRuta", "appId": "tabruta",
                            "repository": "miguelcoxcaballero/TabRuta"}, "Destino de actualizaciones inesperado")
@@ -109,7 +115,7 @@ def check(apk):
         for entry in native:
             require(entry.startswith("lib/arm64-v8a/"), f"ABI inesperada en {entry}")
             check_so(entry, archive.read(entry))
-    print("TabRuta 1.1.5 · Android 10+ · ARM64 · distribución firmada")
+    print("TabRuta 1.1.6 · Android 10+ · ARM64 · distribución firmada")
     print(f"{len(native)} bibliotecas nativas. Segmentos y archivo alineados para 16 KB.")
     print(next(line for line in cert.splitlines() if "certificate SHA-256 digest" in line))
     print(hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name)

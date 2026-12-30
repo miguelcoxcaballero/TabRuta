@@ -49,6 +49,7 @@ internal object WirelessSession {
     fun start(context: Context, phone: PhoneItem, assisted: Boolean = false) {
         val ctx = context.applicationContext
         val app = App.provide(ctx)
+        if (TabletExecution.local(app.settings)) return
         if (ChargeToConnect.blocked(ctx) || !phone.bonded || app.commManager.isBusy || isJoining()) return
         if (running?.phone?.address.equals(phone.address, true) && running?.assisted == assisted) return
         close()
@@ -125,7 +126,7 @@ internal object WirelessSession {
         running?.timings?.cancelled(SystemClock.elapsedRealtime())
         close()
         val app = App.provide(ctx)
-        if (app.commManager.isConnected) return
+        if (app.commManager.isConnected || TabletExecution.local(app.settings)) return
         if (app.settings.showsWifi() || app.settings.wifiConnectionMode != WifiLauncherMode.NATIVE) {
             TabletProfile.select(app.settings, Link.USB)
             if (AapService.instance != null) command(ctx, AapService.ACTION_STOP_WIRELESS)

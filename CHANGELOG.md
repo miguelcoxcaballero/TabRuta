@@ -1,3 +1,11 @@
+# TabRuta 1.1.6
+
+- En Ejecución, elige otro móvil o intenta usar la app de Android Auto instalada en la tablet.
+- Descargar última versión busca en APKMirror la edición estable de Android Auto para ARM64 que mejor se ajusta a la tablet. Importar paquete comprueba la identidad y la firma de Google antes de solicitar la instalación.
+- En Pantalla puedes activar Remove Android Auto’s black borders. El ajuste se calcula mientras carga el vídeo. Respeta las esquinas curvas y corrige la posición de los toques.
+- El modo local experimental usa el servidor de la unidad principal de Android Auto. Requiere activarlo en la tablet. Algunas versiones de Android exigen permisos de sistema.
+- Charge to Connect respeta el modo elegido y conserva el móvil vinculado al cambiar de modo.
+
 # TabRuta 1.1.5
 
 - Al quitar la corriente, el apagado automático pasa de 5 a 3 segundos. Si vuelve antes, se conserva la conexión.

@@ -1,0 +1,112 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
+@@ -2,6 +2,7 @@
+ 
+ import com.andrerinas.openheadunit.tabruta.ChargeToConnect
+ import com.andrerinas.openheadunit.tabruta.ChargeCover
++import com.andrerinas.openheadunit.tabruta.StreamBorders
+ import android.content.BroadcastReceiver
+ import android.app.KeyguardManager
+ import android.content.Context
+@@ -162,6 +163,7 @@
+     private var ownedSurface: android.view.Surface? = null
+     private var overlayState = OverlayState.STARTING
+     private var chargeCover: ChargeCover? = null
++    private var borderZoom: StreamBorders? = null
+     private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
+     private val isProjectionPausedByDevice: Boolean
+         get() = commManager.isProjectionVideoFocusSuppressed
+@@ -802,7 +804,8 @@
+                     videoDecoder.detachSurfaceIfCurrent(it, DecoderStopPolicy.REASON_PROJECTION_VIEW_RECREATE)
+                 } ?: AppLog.i("Decoder detach (projection_view_recreate) skipped: activity has no owned surface")
+                 ownedSurface = null
+-                container.removeView(projectionView as View)
++                borderZoom?.close()
++                container.removeView(borderZoom ?: (projectionView as View))
+             }
+             isSurfaceSet = false
+             setupProjectionView()
+@@ -1470,7 +1473,7 @@
+         chargeCover = ChargeCover.video(this)
+         // [FIX] If we are already connected and frames are flowing (e.g. activity recreation),
+         // hide the overlay immediately to prevent the "Android Auto is starting" flicker.
+-        if (commManager.isConnected && videoDecoder.lastFrameRenderedMs > 0) {
++        if (borderZoom == null && commManager.isConnected && videoDecoder.lastFrameRenderedMs > 0) {
+             chargeCover?.firstFrame()
+             loadingOverlay?.visibility = View.GONE
+             overlayState = OverlayState.HIDDEN
+@@ -1482,6 +1485,11 @@
+ 
+         // Set up custom loading screen if configured
+         setupCustomLoadingScreen()
++        if (borderZoom != null && commManager.isConnected && videoDecoder.lastFrameRenderedMs > 0) {
++            (projectionView as View).post {
++                if (overlayState == OverlayState.STARTING && commManager.isConnected) hideLoadingOverlay(loadingOverlay)
++            }
++        }
+ 
+         findViewById<Button>(R.id.disconnect_button)?.setOnClickListener {
+             requestProjectionExit()
+@@ -1952,6 +1960,9 @@
+      * ending - which is exactly the kind of line these logs get read literally for.
+      */
+     private fun hideReconnectingOverlay(reason: String) {
++        if (reason == "frames resumed" && borderZoom?.hold {
++                if (overlayState == OverlayState.RECONNECTING) hideReconnectingOverlay(reason)
++            } == true) return
+         if (reason == "frames resumed") chargeCover?.firstFrame()
+         AppLog.i("Hiding reconnecting overlay - $reason")
+         if (reason == "frames resumed") disconnectNoticeShown = false
+@@ -2202,6 +2213,11 @@
+     }
+ 
+     private fun hideLoadingOverlay(loadingOverlay: View?) {
++        if (borderZoom?.hold {
++                if (overlayState == OverlayState.STARTING) hideLoadingOverlay(loadingOverlay)
++                else if (overlayState == OverlayState.RECONNECTING && commManager.isConnected)
++                    hideReconnectingOverlay("frames resumed")
++            } == true) return
+         overlayState = OverlayState.HIDDEN
+         AppLog.i("Hiding loading overlay after first video frame")
+ 
+@@ -2779,7 +2795,7 @@
+         val dimmer = dimmerView ?: return
+         container.removeView(dimmer)
+         val kinds = List(container.childCount) {
+-            if (container.getChildAt(it) === projectionView) DimmerLayerPolicy.Kind.PROJECTION
++            if (container.getChildAt(it) === (borderZoom ?: projectionView)) DimmerLayerPolicy.Kind.PROJECTION
+             else DimmerLayerPolicy.Kind.OTHER
+         }
+         container.addView(dimmer, DimmerLayerPolicy.index(kinds))
+@@ -3069,8 +3085,8 @@
+         List(event.pointerCount) { RemoteTouchPolicy.Pointer(event.getPointerId(it), event.getX(it), event.getY(it)) }
+ 
+     private fun mapRemote(g: RemoteGeometry, x: Float, y: Float) = TouchCoordinateMapper.map(
+-        rawX = x,
+-        rawY = y,
++        rawX = borderZoom?.inputX(x, g.viewW) ?: x,
++        rawY = borderZoom?.inputY(y, g.viewH) ?: y,
+         inputSurfaceWidth = g.viewW,
+         inputSurfaceHeight = g.viewH,
+         negotiatedWidth = g.videoW,
+@@ -3250,6 +3266,7 @@
+     }
+ 
+     override fun onDestroy() {
++        borderZoom?.close()
+         if (live?.get() === this) live = null
+         clearTwoFingerTracking()
+         // TextureView/GLES destruction can arrive after this activity removes its callback.
+@@ -3510,7 +3527,11 @@
+         HeadUnitScreenConfig.init(this, displayMetrics, settings)
+ 
+         val view = projectionView as View
+-        container.addView(view)
++        // A renderer replacement while driving reuses the initial decision, never starts a zoom.
++        val previousFit = borderZoom?.fit
++        borderZoom = if (StreamBorders.enabled(this) && (overlayState == OverlayState.STARTING || previousFit != null))
++            StreamBorders(view, previousFit) else null
++        container.addView(borderZoom ?: view)
+         videoDecoder.softwareYuvFrameSink = projectionView as? SoftwareYuvFrameSink
+         if (videoDecoder.softwareYuvFrameSink != null) {
+             AppLog.i("GLES YUV output sink attached")

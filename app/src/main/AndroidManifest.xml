@@ -47,6 +47,9 @@
         android:supportsRtl="true">
         <activity android:name=".tabruta.PhoneAssistActivity" android:exported="false"
             android:theme="@style/Theme.TabRuta" />
+        <activity android:name=".tabruta.AndroidAutoInstallActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden"
+            android:launchMode="singleTop" android:theme="@style/Theme.TabRuta" />
         <activity android:name="com.inhouse.services.updater.UpdateActivity"
             android:exported="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <activity android:name="com.inhouse.services.updater.InstallActivity"

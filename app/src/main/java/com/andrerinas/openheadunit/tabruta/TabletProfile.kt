@@ -37,7 +37,7 @@ enum class Picture(val title: String, val size: Settings.Resolution, val codec: 
     }
 }
 
-enum class Link { USB, WIRELESS, SERVER }
+enum class Link { USB, WIRELESS, SERVER, LOCAL }
 
 /** Install once before App creates the codec or starts the receiver service. */
 object TabletProfile {
@@ -115,6 +115,10 @@ object TabletProfile {
     }
 
     fun select(s: Settings, link: Link, strategy: NativeStrategy = NativeStrategy.WIFI_DIRECT) {
+        if (link == Link.LOCAL) {
+            s.connectionModes = setOf(Settings.ConnectionMode.SELF)
+            return
+        }
         s.wifiConnectionMode = if (link == Link.SERVER) WifiLauncherMode.MANUAL else WifiLauncherMode.NATIVE
         if (link == Link.WIRELESS) {
             s.useSystemHotspot = false

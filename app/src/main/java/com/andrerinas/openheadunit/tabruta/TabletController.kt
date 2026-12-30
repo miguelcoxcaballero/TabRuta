@@ -29,7 +29,11 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.andrerinas.openheadunit.connection.ConnectionPriorityPolicy
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.aap.AapService
@@ -129,13 +133,14 @@ class TabletController(
         updates = TabletUpdates(host.requireActivity()).also { owner.lifecycle.addObserver(it) }
         owner.lifecycle.addObserver(TabletRejoin(ctx.applicationContext) {
             val home = screen
-            !ChargeToConnect.blocked(ctx) && home != null && home.destination == Destination.CONNECT && !home.showingWireless &&
+            !TabletExecution.local(settings) && !ChargeToConnect.blocked(ctx) && home != null && home.destination == Destination.CONNECT && !home.showingWireless &&
                 !openingRadio && !usbSeen && pending == null && popup?.isShowing != true
         })
         owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 WirelessSession.state.collect { p ->
                     val home = screen ?: return@collect
+                    if (TabletExecution.local(settings) || home.destination == Destination.EXECUTION) return@collect
                     if (p.step == LinkStep.FAILED) ChargeLaunch.needsHelp()
                     if (p.step != LinkStep.IDLE) {
                         phones?.close()
@@ -154,6 +159,11 @@ class TabletController(
                 host.requireActivity().onBackPressedDispatcher.addCallback(returnHome)
                 if (!ChargeToConnect.blocked(ctx)) phones?.resume()
                 if (screen?.destination == Destination.POWER) options?.power()
+                if (screen?.destination == Destination.EXECUTION) execution()
+                if (TabletExecution.local(settings)) {
+                    screen?.localReady = AndroidAutoPackage.read(ctx).state == AndroidAutoPackage.State.READY
+                    refresh()
+                }
                 screen?.let(ChargeCover::resume)
             }
 
@@ -169,7 +179,8 @@ class TabletController(
                     phones = null
                     this@TabletController.panel = null
                     if (!ChargeToConnect.blocked(ctx) && WirelessSession.state.value.step != LinkStep.IDLE) {
-                        if (home.destination == Destination.POWER && WirelessSession.hasReturnTarget(ctx))
+                        if ((home.destination == Destination.POWER || home.destination == Destination.EXECUTION) &&
+                            WirelessSession.hasReturnTarget(ctx))
                             WirelessSession.close()
                         else WirelessSession.stop(ctx)
                     }
@@ -181,6 +192,8 @@ class TabletController(
             }
             home.onUsb = { choose(Link.USB) }
             home.onWireless = ::wireless
+            home.onExecution = ::execution
+            home.onLocal = ::localStart
             home.onAssist = { host.startActivity(Intent(ctx, PhoneAssistActivity::class.java)) }
             home.onSettings = { options?.screen() }
             home.onAudio = { options?.audio() }
@@ -188,18 +201,36 @@ class TabletController(
             home.onHelp = { options?.help() }
             home.onAbout = { options?.about() }
             home.onExit = {
+                val close = { TabletExecution.reset(); exit() }
                 if (App.provide(ctx).commManager.isConnected) {
-                    confirm("¿Cerrar TabRuta?", "Se interrumpirán la proyección y el audio.", "Cerrar", exit)
-                } else exit()
+                    confirm("¿Cerrar TabRuta?", "Se interrumpirán la proyección y el audio.", "Cerrar", close)
+                } else close()
             }
             home.onCancel = {
-                WirelessSession.close()
-                cancel()
+                if (TabletExecution.local(settings)) {
+                    TabletExecution.reset()
+                    AapService.instance?.parkForCharge()
+                    ChargeToConnect.startReceiver(ctx)
+                } else {
+                    WirelessSession.close()
+                    cancel()
+                }
             }
             home.onProject = project
-            home.onDisconnect = { service(AapService.ACTION_DISCONNECT) }
+            home.onDisconnect = {
+                if (TabletExecution.local(settings)) TabletExecution.reset()
+                service(AapService.ACTION_DISCONNECT)
+            }
             home.onStopRadio = ::disableWireless
             if (restore != null) home.navigate(restore)
+            owner.lifecycleScope.launch {
+                TabletExecution.stage.collect {
+                    if (screen === home && TabletExecution.local(settings)) {
+                        if (home.destination == Destination.EXECUTION) execution()
+                        refresh()
+                    }
+                }
+            }
             owner.lifecycleScope.launch {
                 ChargeLaunch.screen.collect {
                     if (screen !== home) return@collect
@@ -245,7 +276,7 @@ class TabletController(
     fun render(decision: HomePrimaryPolicy.Decision, found: Boolean) {
         usbSeen = found
         if (App.provide(ctx).commManager.isConnected) {
-            WirelessSession.success()
+            if (!TabletExecution.local(settings)) WirelessSession.success()
             if (screen?.showingWireless == true && WirelessSession.state.value.step == LinkStep.IDLE)
                 screen?.showConnection()
         }
@@ -254,8 +285,79 @@ class TabletController(
     }
 
     private fun updateAvailability() {
-        updates?.idle(!ChargeLaunch.covering && !ChargeToConnect.blocked(ctx) &&
+        updates?.idle(!TabletExecution.connecting && !ChargeLaunch.covering && !ChargeToConnect.blocked(ctx) &&
             screen?.showingWireless != true && !App.provide(ctx).commManager.isBusy)
+    }
+
+    private fun execution() {
+        val home = screen ?: return
+        ExecutionPage(home, { native -> changeSource(native) }, { changeSource(false, another = true) }, ::localStart, ::downloadLatest).show()
+    }
+
+    private fun downloadLatest() {
+        val home = screen ?: return
+        val sdk = Build.VERSION.SDK_INT
+        val density = ctx.resources.displayMetrics.densityDpi
+        popup?.dismiss()
+        val dialog = MaterialAlertDialogBuilder(home.context).setTitle("Buscando Android Auto…")
+            .setMessage("Buscando la versión estable más reciente para esta tablet en APKMirror.")
+            .setNegativeButton("Cancelar", null).show()
+        popup = dialog
+        val work = host.viewLifecycleOwner.lifecycleScope.launch {
+            val page = withContext(Dispatchers.IO) {
+                runCatching { AndroidAutoReleases.latest(sdk, density) }.getOrDefault(AndroidAutoReleases.INDEX)
+            }
+            if (popup !== dialog || !dialog.isShowing) return@launch
+            dialog.setOnDismissListener(null)
+            dialog.dismiss()
+            popup = null
+            if (screen !== home || !host.isResumed || home.destination != Destination.EXECUTION ||
+                !TabletExecution.local(settings) || ChargeLaunch.covering) return@launch
+            if (page == AndroidAutoReleases.INDEX) Toast.makeText(ctx,
+                "No se pudo elegir una versión. Se abrirá la lista de Android Auto.", Toast.LENGTH_LONG).show()
+            AndroidAutoPackage.download(ctx, page)
+        }
+        dialog.setOnDismissListener { work.cancel() }
+    }
+
+    private fun changeSource(native: Boolean, another: Boolean = false) {
+        val home = screen ?: return
+        val apply = {
+            pending = null
+            openingRadio = false
+            reopeningHotspot = false
+            selectedForRetry = null
+            phones?.close()
+            phones = null
+            panel = null
+            TabletExecution.select(ctx, native, choosePhone = another)
+            execution()
+            refresh()
+            if (another) {
+                host.viewLifecycleOwner.lifecycleScope.launch {
+                    val done = withTimeoutOrNull(8_000) {
+                        while (AapService.instance?.isStopping == true) delay(100)
+                        true
+                    }
+                    if (screen !== home || home.destination != Destination.EXECUTION ||
+                        TabletExecution.local(settings) || !host.isResumed) return@launch
+                    if (done == true) wireless()
+                    else Toast.makeText(ctx, "La sesión anterior sigue cerrándose. Vuelve a elegir el móvil.", Toast.LENGTH_LONG).show()
+                }
+            }
+            Unit
+        }
+        if (App.provide(ctx).commManager.isBusy || TabletExecution.connecting || WirelessSession.isJoining()) {
+            confirm(if (another) "¿Cambiar de móvil?" else "¿Cambiar la ejecución?",
+                "Se cerrará la conexión actual. Los móviles vinculados se conservarán.", "Cambiar", apply)
+        } else apply()
+    }
+
+    private fun localStart() {
+        if (!attached || !TabletExecution.local(settings)) return
+        if (AndroidAutoPackage.read(ctx).state != AndroidAutoPackage.State.READY) return execution()
+        screen?.showConnection()
+        if (!TabletExecution.connecting) choose(Link.LOCAL)
     }
 
     fun wireless() {
@@ -265,7 +367,7 @@ class TabletController(
     }
 
     private fun choose(link: Link) {
-        if (!attached || pending != null) return
+        if (!attached || pending != null || (link == Link.LOCAL) != TabletExecution.local(settings)) return
         if (ChargeToConnect.blocked(ctx)) {
             options?.power()
             return
@@ -306,6 +408,7 @@ class TabletController(
 
     private fun connect(link: Link) {
         if (!attached || ChargeToConnect.blocked(ctx)) return
+        if ((link == Link.LOCAL) != TabletExecution.local(settings)) return
         // Android can withdraw a one-time microphone grant between two connections.
         if (!granted(Manifest.permission.RECORD_AUDIO)) settings.useHeadUnitMicrophone = false
         refresh()
@@ -318,6 +421,10 @@ class TabletController(
                     "Buscar por USB", usb
                 )
             }
+            Link.LOCAL -> {
+                screen?.showConnection()
+                TabletExecution.request(ctx)
+            }
             Link.WIRELESS -> prepareWireless()
             Link.SERVER -> {
                 service(AapService.ACTION_STOP_WIRELESS)
@@ -329,7 +436,7 @@ class TabletController(
 
     @SuppressLint("MissingPermission")
     private fun prepareWireless() {
-        if (!attached || openingRadio || ChargeToConnect.blocked(ctx) || App.provide(ctx).commManager.isConnected) return
+        if (!attached || openingRadio || TabletExecution.local(settings) || ChargeToConnect.blocked(ctx) || App.provide(ctx).commManager.isConnected) return
         if (App.provide(ctx).commManager.isBusy) {
             Toast.makeText(ctx, "Ya hay una conexión en curso. Espera a que termine.", Toast.LENGTH_SHORT).show()
             return
@@ -442,7 +549,7 @@ class TabletController(
     }
 
     private fun phoneHotspot() {
-        if (!attached || ChargeToConnect.blocked(ctx)) return
+        if (!attached || TabletExecution.local(settings) || ChargeToConnect.blocked(ctx)) return
         phones?.close()
         phones = null
         screen?.showConnection()
@@ -460,7 +567,7 @@ class TabletController(
     }
 
     private fun connectGateway() {
-        if (!attached || ChargeToConnect.blocked(ctx) || App.provide(ctx).commManager.isBusy) return
+        if (!attached || TabletExecution.local(settings) || ChargeToConnect.blocked(ctx) || App.provide(ctx).commManager.isBusy) return
         val manager = ctx.getSystemService(ConnectivityManager::class.java)
         val active = manager?.activeNetwork
         val gateway = if (active != null && manager.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
@@ -478,7 +585,7 @@ class TabletController(
         TabletProfile.select(settings, Link.SERVER)
         service(AapService.ACTION_CONNECT_SOCKET)
         host.viewLifecycleOwner.lifecycleScope.launch {
-            if (!ChargeToConnect.blocked(ctx)) app.commManager.connect(gateway, 5277, ConnectionPriorityPolicy.Tier.USER)
+            if (!TabletExecution.local(settings) && !ChargeToConnect.blocked(ctx)) app.commManager.connect(gateway, 5277, ConnectionPriorityPolicy.Tier.USER)
         }
     }
 

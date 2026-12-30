@@ -1,9 +1,18 @@
-# Comprobación de TabRuta 1.1.5
+# Comprobación de TabRuta 1.1.6
 
-TabRuta es un receptor experimental. El teléfono ejecuta Android Auto.
+TabRuta es un receptor experimental. Android Auto se ejecuta en el móvil o, si es compatible, en la tablet.
 La compatibilidad completa requiere una prueba con la tablet y el móvil
 que vayas a utilizar. Las pruebas de software no miden el alcance de la radio,
 la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
+
+## Ejecución y bordes en la versión 1.1.6
+
+- El selector se prueba con la aplicación de Google ausente, desactivada, instalada y sin firma de confianza. Se comprueba la vuelta al móvil y la conexión TCP local con un servidor de prueba en la tablet simulada.
+- La selección de versiones se prueba con listados desordenados, betas, otros procesadores, versiones de Android y páginas que cambian. Las pruebas opcionales leen capturas HTML y tres archivos de Android Auto fuera del repositorio mediante `TABRUTA_AA_TEST_DIR`. El producto no incluye estos archivos.
+- Se usan imágenes sintéticas de 800 × 480 a 2560 × 1600, ruido leve en negro, esquinas curvas, márgenes negociados y barras de navegación. Se comprueban los toques inversos, la ausencia de vídeo, los resultados incompatibles y la sustitución del renderizador.
+- Para comprobar la proyección real, con el coche parado compara dos conexiones al mismo móvil con el ajuste desactivado y activado. Revisa la primera imagen, las curvas de las esquinas y los botones de los extremos. Una escena incierta debe conservar su tamaño. Repite con **Charge to Connect** y en modo nocturno.
+
+No se ha verificado la salida del decodificador físico ni la autorización del servidor de Google en una Galaxy Tab real.
 
 ## Arranque con fondo negro en la versión 1.1.5
 
@@ -92,7 +101,7 @@ alimentación auxiliar del adaptador. Algunos vehículos cortan la salida con re
 La APK 1.1.2 exigía Android 11 (API 30). La 1.1.3 admite Android 10 (API 29)
 y conserva el identificador de aplicación y la firma de las versiones anteriores.
 Si aparece un error al analizar el paquete en una S5e con Android 10, abre
-`TabRuta-1.1.5.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.5).
+`TabRuta-1.1.6.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.6).
 Falta validar la conexión inalámbrica, el sonido y la proyección en una S5e física.
 
 | Comprobación | Resultado |
@@ -127,14 +136,14 @@ componente se carga después del servicio de conexión en el arranque comprobado
 | APK de distribución | Firma v3 comprobada con `apksigner`. Las 10 bibliotecas ARM64 y el paquete superaron las comprobaciones de alineación para páginas de 16 KB. |
 | Emulador de Android 15, versión anterior | En la versión 1.1.0 se actualizó la 1.0.0 de depuración x86_64. Se verificaron el inicio, el diálogo de ubicación, la búsqueda de teléfonos y el acceso a Ayuda a 1280 × 800. |
 | Inhouse Services Updater | El verificador confirmó los 26 archivos de la revisión fijada. Pasaron 28 pruebas de JavaScript y 39 de Python del repositorio original. Se probó la interfaz extraída de la APK en Chromium con catálogos y puente nativo simulados. |
-| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.5) sin desinstalar la anterior. |
+| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.6) sin desinstalar la anterior. |
 | Empaquetado y publicación simulada | 13 pruebas superadas con Python y Git local. |
 | Interfaz web | 9 anchos de pantalla probados en Chromium, con navegación por teclado y comprobaciones en modo oscuro. |
 | Galaxy Tab S8 y teléfono | Falta comprobar la proyección, el sonido y las llamadas con ambos dispositivos físicos. |
 
 La huella SHA-256 del certificado de firma de esta distribución es
 `19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2`.
-Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.5.apk`.
+Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.6.apk`.
 La huella del archivo, que cambia con cada compilación, figura en la web
 de descarga y en `SHA256SUMS.txt`.
 

@@ -33,13 +33,15 @@ document.querySelector('[role="tablist"]').hidden = false;
 document.querySelectorAll(".fallback").forEach((el) => { el.hidden = true; });
 switchTo(tabs[location.hash === "#aire" ? 1 : 0], false);
 
-function openAlternative() {
-  document.getElementById("alternativa").open = true;
+for (const id of ["alternativa", "ejecucion"]) {
+  const open = () => { document.getElementById(id).open = true; };
+  document.querySelector('a[href="#' + id + '"]').addEventListener("click", open);
+  if (location.hash === "#" + id) open();
 }
-document.querySelector('a[href="#alternativa"]').addEventListener("click", openAlternative);
-if (location.hash === "#alternativa") openAlternative();
 window.addEventListener("hashchange", () => {
-  if (location.hash === "#alternativa") openAlternative();
+  if (["#alternativa", "#ejecucion"].includes(location.hash)) {
+    document.getElementById(location.hash.slice(1)).open = true;
+  }
   if (["#aire", "#cable"].includes(location.hash)) switchTo(tabs[location.hash === "#aire" ? 1 : 0], false);
 });
 

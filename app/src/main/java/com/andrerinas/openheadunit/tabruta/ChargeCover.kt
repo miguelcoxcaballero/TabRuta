@@ -161,6 +161,7 @@ internal class ChargeCover private constructor(
             AapProjectionActivity.returnToAppHome(activity)
         }
         onUsb = { open { it.showConnection() } }
+        onExecution = { open { it.onExecution() } }
         onSettings = { open { it.onSettings() } }
         onAudio = { open { it.onAudio() } }
         onPower = { open { it.onPower() } }

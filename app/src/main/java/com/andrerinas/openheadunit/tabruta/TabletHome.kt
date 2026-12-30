@@ -21,6 +21,7 @@ import com.andrerinas.openheadunit.utils.Settings
 
 internal enum class Destination(val label: String, val compactLabel: String, val icon: Int) {
     CONNECT("Conexión", "Conexión", R.drawable.ruta_devices),
+    EXECUTION("Ejecución", "Modo", R.drawable.ruta_play_arrow),
     DISPLAY("Pantalla", "Pantalla", R.drawable.ruta_tablet),
     AUDIO("Audio y voz", "Audio", R.drawable.ruta_volume_up),
     POWER("Energía", "Carga", R.drawable.ruta_charge),
@@ -30,6 +31,8 @@ internal enum class Destination(val label: String, val compactLabel: String, val
 /** A permanent navigation drawer on tablets, a rail in narrow windows and bottom navigation on phones. */
 class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Theme_TabRuta)) {
     var onUsb: () -> Unit = {}
+    var onExecution: () -> Unit = {}
+    var onLocal: () -> Unit = {}
     var onWireless: () -> Unit = {}
     var onAssist: () -> Unit = {}
     var onSettings: () -> Unit = {}
@@ -51,6 +54,9 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         private set
     private var state = Status.READY
     private var parked = false
+    private var local = false
+    internal var localReady = false
+    private var assist: View? = null
     private val navigation = mutableMapOf<Destination, (Boolean) -> Unit>()
     private val panel = FrameLayout(context)
     private val heading = ui.label("Conecta tu teléfono", if (ui.compact) 26 else 34, title = true).apply {
@@ -71,11 +77,11 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         if (parked) onPower() else when (state) {
             Status.ACTIVE_SESSION -> onProject()
             Status.CONNECTING, Status.SEARCHING, Status.RECONNECTING -> onCancel()
-            else -> onUsb()
+            else -> if (local) onLocal() else onUsb()
         }
     }
     private val secondary = ui.Action(R.drawable.ruta_bluetooth, "Sin cables", "Usa Bluetooth y Wi-Fi Direct.") {
-        if (state == Status.ACTIVE_SESSION) onDisconnect() else onWireless()
+        if (state == Status.ACTIVE_SESSION) onDisconnect() else if (local) onExecution() else onWireless()
     }
     private val divider = ui.divider()
     private val stop = ui.button("Pausar Wi-Fi", R.drawable.ruta_pause) { onStopRadio() }.apply { visibility = GONE }
@@ -158,7 +164,12 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
 
     private fun navItem(page: Destination): View = with(ui) {
         val icon = image(page.icon, 24)
-        val label = label(if (drawer) page.label else page.compactLabel,
+        val name = when {
+            drawer || !compact && page == Destination.EXECUTION -> page.label
+            compact && width < 400 && page == Destination.CONNECT -> "Inicio"
+            else -> page.compactLabel
+        }
+        val label = label(name,
             if (drawer) 15 else 12, secondary, 500)
         val item = if (drawer) row() else vertical()
         item.minimumHeight = dp(if (drawer) 56 else 76)
@@ -175,11 +186,12 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
                 gravity = Gravity.CENTER
                 addView(icon)
             }
-            item.addView(indicator, lp(62, 33))
+            item.addView(indicator, lp(if (compact) minOf(62, width / Destination.entries.size - 4) else 62, 33))
             label.gravity = Gravity.CENTER
             item.addView(label, lp(FULL, WRAP).apply { topMargin = dp(5) })
         }
         makeAction(item, 28) { navigate(page) }
+        item.contentDescription = page.label
         navigation[page] = { active ->
             val color = if (active) onSelected else secondary
             val fill = if (active) selected else Color.TRANSPARENT
@@ -194,6 +206,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     internal fun navigate(page: Destination) {
         when (page) {
             Destination.CONNECT -> showConnection()
+            Destination.EXECUTION -> onExecution()
             Destination.DISPLAY -> onSettings()
             Destination.AUDIO -> onAudio()
             Destination.POWER -> onPower()
@@ -227,7 +240,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
             })
             addView(stop, lp(WRAP).apply { topMargin = dp(16) })
             if (context.resources.configuration.smallestScreenWidthDp in 1..599) {
-                addView(button("Ayudar a mi tablet", R.drawable.ruta_tablet) { onAssist() },
+                addView(button("Ayudar a mi tablet", R.drawable.ruta_tablet) { onAssist() }.also { assist = it },
                     lp(WRAP).apply { topMargin = dp(12) })
             }
             addView(spacer(28, 1.3f))
@@ -270,11 +283,21 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
 
     fun update(decision: HomePrimaryPolicy.Decision, found: Boolean, s: Settings) {
         parked = ChargeToConnect.blocked(context)
+        val native = TabletExecution.local(s)
+        if (local != native) {
+            local = native
+            assist?.visibility = if (local) GONE else VISIBLE
+            art.setImageResource(if (local) R.drawable.ruta_tablet else R.drawable.ruta_devices_art)
+            if (local) art.setColorFilter(ui.blue) else art.clearColorFilter()
+            val inset = if (local) ui.dp(14) else 0
+            art.setPadding(inset, inset, inset, inset)
+        }
         if (parked) {
             val locked = ChargeToConnect.phase.value == ChargePhase.UNLOCK
             heading.text = if (locked) "Desbloquea la tablet" else "Esperando corriente"
             caption.text = when {
                 locked -> "Desbloquea la tablet para continuar."
+                local -> "Al encender el coche se intentará iniciar Android Auto en la tablet."
                 WirelessSession.hasReturnTarget(context) -> "Al encender el coche, TabRuta volverá a buscar tu móvil."
                 else -> "Conecta el cargador para iniciar Android Auto."
             }
@@ -286,6 +309,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
             primary.set(R.drawable.ruta_charge, "Charge to Connect", "Abre Energía para usar la tablet sin corriente.")
             return
         }
+        if (local) return localConnection()
         state = decision.status
         val live = state == Status.ACTIVE_SESSION
         val waking = ChargeLaunch.details && WirelessSession.hasReturnTarget(context) && !live &&
@@ -322,5 +346,46 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
             "Finaliza la proyección y el audio.", ui.error, false)
         else secondary.set(R.drawable.ruta_bluetooth, "Sin cables", "Busca tu móvil y conéctalo por Bluetooth y Wi-Fi.")
         stop.visibility = if (wireless && !live && !busy) VISIBLE else GONE
+    }
+
+    private fun localConnection() {
+        val stage = TabletExecution.stage.value
+        val live = stage == TabletExecution.Stage.LIVE
+        val busy = TabletExecution.connecting
+        val setup = stage == TabletExecution.Stage.SETUP
+        val grace = ChargeToConnect.phase.value == ChargePhase.GRACE
+        state = when {
+            live -> Status.ACTIVE_SESSION
+            busy -> Status.CONNECTING
+            else -> Status.READY
+        }
+        heading.text = when {
+            grace -> "Se ha cortado la corriente"
+            busy -> "Iniciando Android Auto…"
+            setup -> "Revisa la configuración"
+            else -> "Android Auto en esta tablet"
+        }
+        caption.text = when {
+            grace -> "En ${ChargePhase.GRACE_SECONDS} segundos se cerrará la proyección."
+            live -> "Ejecución nativa · ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
+            busy -> "Esperando la respuesta del servidor de la tablet."
+            !localReady -> "Configura Android Auto en esta tablet para usarlo sin móvil."
+            setup -> "Android Auto no ha respondido. Comprueba el servidor de la unidad principal."
+            else -> "Inicia el servidor en los ajustes de Android Auto y vuelve aquí."
+        }
+        art.visibility = if (busy) GONE else VISIBLE
+        progress.visibility = if (busy) VISIBLE else GONE
+        stop.visibility = GONE
+        divider.visibility = if (busy) GONE else VISIBLE
+        secondary.view.visibility = divider.visibility
+        when {
+            live -> primary.set(R.drawable.ruta_devices, "Volver a Android Auto", "Continúa en la pantalla de proyección.")
+            busy -> primary.set(R.drawable.ruta_pause, "Cancelar", "Detén el inicio de Android Auto.", ui.error, false)
+            !localReady -> primary.set(R.drawable.ruta_tablet, "Configurar Android Auto", "Comprueba la aplicación de Google.")
+            else -> primary.set(R.drawable.ruta_play_arrow, if (setup) "Volver a intentar" else "Iniciar Android Auto",
+                "Usa el servidor de esta tablet.")
+        }
+        if (live) secondary.set(R.drawable.ruta_power_settings_new, "Desconectar", "Finaliza la proyección y el audio.", ui.error, false)
+        else secondary.set(R.drawable.ruta_devices, "Cambiar ejecución", "Consulta los pasos de inicio o usa un móvil.")
     }
 }

@@ -95,7 +95,7 @@ internal class TabletOptions(
 
     private fun LinearLayout.reconnectHint() {
         if (app.commManager.isConnected) {
-            addView(ui.note("Vuelve a conectar el teléfono para aplicar los cambios."))
+            addView(ui.note("Vuelve a iniciar Android Auto para aplicar los cambios."))
         }
     }
 
@@ -130,6 +130,9 @@ internal class TabletOptions(
         body.addView(ui.section("Al encender el coche"))
         body.addView(ui.note("Verás un indicador sobre fondo negro hasta que aparezca Android Auto. Toca la pantalla para ver el progreso sin interrumpir la conexión."))
         when {
+            TabletExecution.local(s) -> body.addView(ui.Action(R.drawable.ruta_tablet, "Ejecución nativa",
+                "Se intentará iniciar Android Auto en esta tablet. El servidor de la unidad principal debe seguir activo.",
+                home.onExecution).view, ui.lp())
             WirelessSession.hasReturnTarget(ctx) -> body.addView(ui.note(
                 "Se encenderá la pantalla y TabRuta intentará conectar el último móvil por Bluetooth y Wi-Fi."))
             ChargeToConnect.blocked(ctx) -> body.addView(ui.note(
@@ -139,7 +142,7 @@ internal class TabletOptions(
                 bluetooth).view, ui.lp())
         }
         body.addView(ui.section("Al quitar el contacto"))
-        body.addView(ui.note("Tras ${ChargePhase.GRACE_SECONDS} segundos sin corriente se cierran Android Auto y el audio. TabRuta deja de buscar el móvil hasta que vuelva la corriente."))
+        body.addView(ui.note("Tras ${ChargePhase.GRACE_SECONDS} segundos sin corriente se cierran la proyección y el audio. TabRuta espera a que vuelva la corriente."))
         val lock = ui.Action(R.drawable.ruta_power_settings_new,
             if (grant) "Quitar permiso de bloqueo" else "Apagar la pantalla al aparcar",
             if (grant) "Bloqueo automático permitido. Si tienes PIN, Android lo pedirá al volver."
@@ -192,7 +195,7 @@ internal class TabletOptions(
             Picture.entries[index].applyTo(s)
             setControlSize(larger)
         }
-        body.addView(ui.note("Si se calienta el móvil, prueba 720p a 60 fps. El ritmo final depende de Android Auto y de la conexión."))
+        body.addView(ui.note("Si se calienta el dispositivo, prueba 720p a 60 fps. El ritmo final depende de Android Auto y de la conexión."))
         body.toggle("Mostrar FPS", s.showPerformanceOverlay) { enabled ->
             if (enabled) s.overlayFields = setOf(com.andrerinas.openheadunit.view.PerformanceOverlayField.FPS)
             s.showPerformanceOverlay = enabled
@@ -204,6 +207,10 @@ internal class TabletOptions(
         body.toggle("Llenar la pantalla", s.videoFitMode == Settings.VideoFitMode.FILL) { fill ->
             s.videoFitMode = if (fill) Settings.VideoFitMode.FILL else Settings.VideoFitMode.CONTAIN
         }
+        body.toggle("Remove Android Auto’s black borders", StreamBorders.enabled(ctx)) { enabled ->
+            StreamBorders.setEnabled(ctx, enabled)
+        }
+        body.addView(ui.note("Al conectar, ajusta la imagen antes de mostrarla. Si no detecta un borde negro fino, mantiene el tamaño original."))
         body.toggle("Controles más grandes", s.dpiPixelDensity > 0, ::setControlSize)
         val orientation = ScreenOrientationPolicy.effective(
             s.screenOrientation, Build.VERSION.SDK_INT, ctx.resources.configuration.smallestScreenWidthDp,
@@ -233,7 +240,8 @@ internal class TabletOptions(
         val body = ui.page("Audio y voz")
         body.reconnectHint()
         body.addView(ui.section("Salida de audio"))
-        body.choices(listOf("Música y navegación en la tablet", "Solo indicaciones en la tablet", "Dejar el audio en el teléfono"),
+        val source = if (TabletExecution.local(s)) "Dejar el audio en Android Auto" else "Dejar el audio en el teléfono"
+        body.choices(listOf("Música y navegación en la tablet", "Solo indicaciones en la tablet", source),
             when { !s.enableAudioSink -> 2; s.mapsAudioOnly -> 1; else -> 0 }) { choice ->
             s.enableAudioSink = choice != 2
             s.mapsAudioOnly = choice == 1
@@ -257,7 +265,9 @@ internal class TabletOptions(
             s.micEchoCanceler = enabled
             s.micNoiseSuppressor = enabled
         }
-        body.addView(ui.note("El tono se reproduce en la salida multimedia de la tablet. Las llamadas dependen del manos libres Bluetooth del teléfono o del coche."))
+        body.addView(ui.note(if (TabletExecution.local(s))
+            "El tono usa la salida multimedia de esta tablet. Las llamadas y mensajes de otro móvil no se transfieren en ejecución nativa."
+        else "El tono se reproduce en la salida multimedia de la tablet. Las llamadas dependen del manos libres Bluetooth del teléfono o del coche."))
         home.showSection(Destination.AUDIO, body)
     }
 
@@ -294,25 +304,31 @@ internal class TabletOptions(
         fun row(icon: Int, title: String, copy: String, click: () -> Unit) {
             body.addView(ui.Action(icon, title, copy, click).view, ui.lp())
         }
-        body.addView(ui.section("Conectar el teléfono"))
-        row(R.drawable.ruta_usb, "Conectar por USB-C", "Cables de datos y permisos USB.") {
-            info("Conectar por USB-C", "Usa un cable que transfiera datos. La tablet debe controlar la conexión USB. Si el teléfono carga la tablet, conecta un adaptador OTG en la tablet y otro cable de datos hacia el teléfono.\n\nEn Conexión, pulsa Por USB. Desbloquea el teléfono, elige Android Auto y concede acceso en los dos dispositivos.")
-        }
-        row(R.drawable.ruta_settings_bluetooth, "Vincular por Bluetooth",
-            "Busca el móvil desde TabRuta. Deja abierto Bluetooth en el móvil.", bluetooth)
-        row(R.drawable.ruta_tablet, "Ayudar a mi tablet",
-            "En el móvil, identifica la red si la tablet no puede leer su dirección.") {
-            host.startActivity(Intent(ctx, PhoneAssistActivity::class.java))
-        }
-        row(R.drawable.ruta_network_wifi, "Conectar por IP del móvil", "Usa el servidor de Android Auto en una red privada.") {
-            present(MaterialAlertDialogBuilder(ctx).setTitle("Servidor del móvil")
-                .setMessage("Usa solo una red local de confianza. Conecta ambos dispositivos a ella o comparte la conexión del móvil.\n\nEn el móvil abre los ajustes de Android Auto, toca diez veces Versión y activa el servidor de la unidad principal en el menú ⋮.\n\nAñade la IP del teléfono y conéctate. Detén el servidor cuando termines.")
-                .setPositiveButton("Abrir lista") { _, _ -> server() }.setNegativeButton("Volver", null))
-        }
-        if (s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.NATIVE) {
-            row(R.drawable.ruta_pause, "Pausar Wi-Fi", "Deja de buscar teléfonos sin apagar el Wi-Fi de la tablet.") {
-                stopWireless()
-                help()
+        if (TabletExecution.local(s)) {
+            body.addView(ui.section("Android Auto en esta tablet"))
+            row(R.drawable.ruta_tablet, "Configurar la ejecución",
+                "Comprueba la instalación, inicia el servidor de Android Auto o elige un móvil.", home.onExecution)
+        } else {
+            body.addView(ui.section("Conectar el teléfono"))
+            row(R.drawable.ruta_usb, "Conectar por USB-C", "Cables de datos y permisos USB.") {
+                info("Conectar por USB-C", "Usa un cable que transfiera datos. La tablet debe controlar la conexión USB. Si el teléfono carga la tablet, conecta un adaptador OTG en la tablet y otro cable de datos hacia el teléfono.\n\nEn Conexión, pulsa Por USB. Desbloquea el teléfono, elige Android Auto y concede acceso en los dos dispositivos.")
+            }
+            row(R.drawable.ruta_settings_bluetooth, "Vincular por Bluetooth",
+                "Busca el móvil desde TabRuta. Deja abierto Bluetooth en el móvil.", bluetooth)
+            row(R.drawable.ruta_tablet, "Ayudar a mi tablet",
+                "En el móvil, identifica la red si la tablet no puede leer su dirección.") {
+                host.startActivity(Intent(ctx, PhoneAssistActivity::class.java))
+            }
+            row(R.drawable.ruta_network_wifi, "Conectar por IP del móvil", "Usa el servidor de Android Auto en una red privada.") {
+                present(MaterialAlertDialogBuilder(ctx).setTitle("Servidor del móvil")
+                    .setMessage("Usa solo una red local de confianza. Conecta ambos dispositivos a ella o comparte la conexión del móvil.\n\nEn el móvil abre los ajustes de Android Auto, toca diez veces Versión y activa el servidor de la unidad principal en el menú ⋮.\n\nAñade la IP del teléfono y conéctate. Detén el servidor cuando termines.")
+                    .setPositiveButton("Abrir lista") { _, _ -> server() }.setNegativeButton("Volver", null))
+            }
+            if (s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.NATIVE) {
+                row(R.drawable.ruta_pause, "Pausar Wi-Fi", "Deja de buscar teléfonos sin apagar el Wi-Fi de la tablet.") {
+                    stopWireless()
+                    help()
+                }
             }
         }
         body.breakLine()
@@ -341,6 +357,14 @@ internal class TabletOptions(
         val copy = listOf(
             "${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
             "Ventana de ${screen.width()} × ${screen.height()} px",
+            if (TabletExecution.local(s)) "Ejecución nativa · " + AndroidAutoPackage.read(ctx).let { aa ->
+                when (aa.state) {
+                    AndroidAutoPackage.State.READY -> "Android Auto " + aa.version
+                    AndroidAutoPackage.State.MISSING -> "Falta Android Auto"
+                    AndroidAutoPackage.State.DISABLED -> "Android Auto desactivado"
+                    AndroidAutoPackage.State.UNVERIFIED -> "Firma sin verificar"
+                }
+            } else "Conexión a un móvil",
             "USB host disponible · " + yes(pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)),
             "Wi-Fi Direct disponible · " + yes(pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)),
             "Permisos inalámbricos · " + yes(near),
@@ -351,8 +375,9 @@ internal class TabletOptions(
             "Permiso de bloqueo · " + yes(ScreenPower.hasLockGrant(ctx)),
             "Altavoz integrado · " + yes(audio.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }),
             "Permiso de micrófono · " + yes(mic),
-            "Proyección conectada · " + yes(app.commManager.isConnected),
-            ProjectionMeter.diagnostics() + WirelessSession.diagnostics()
+            "Proyección conectada · " + yes(if (TabletExecution.local(s))
+                TabletExecution.stage.value == TabletExecution.Stage.LIVE else app.commManager.isConnected),
+            ProjectionMeter.diagnostics() + if (TabletExecution.local(s)) "" else WirelessSession.diagnostics()
         ).joinToString("\n")
         present(MaterialAlertDialogBuilder(ctx).setTitle("Diagnóstico local").setMessage(copy)
             .setPositiveButton("Permisos") { _, _ ->

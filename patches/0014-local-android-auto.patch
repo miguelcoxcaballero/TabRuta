@@ -1,0 +1,106 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
+@@ -1,6 +1,7 @@
+ package com.andrerinas.openheadunit.aap
+ 
+ import com.andrerinas.openheadunit.tabruta.ChargeToConnect
++import com.andrerinas.openheadunit.tabruta.TabletExecution
+ import com.andrerinas.openheadunit.connection.wifi.scan.WifiScanControl
+ import com.andrerinas.openheadunit.connection.SettingsRestartRecovery
+ import com.andrerinas.openheadunit.phonecall.CallControl
+@@ -1555,7 +1556,7 @@
+         val appSettings = App.provide(this).settings
+         if (applyBootLoopGuard()) {
+             AppLog.w("AapService: Wireless bring-up paused by the boot-loop guard. USB and the rest of the app are unaffected.")
+-        } else if (appSettings.showsAndroidAuto()) {
++        } else if (appSettings.showsAndroidAuto() && !TabletExecution.local(appSettings)) {
+             if (!ChargeToConnect.enabled(this) ||
+                 com.andrerinas.openheadunit.tabruta.WirelessSession.canAutoStart(this)) {
+                 initWifiModeWithOptionalWait()
+@@ -1719,6 +1720,7 @@
+                 refreshXyAutoMediaPolicy(state)
+                 syncCarMode(state)
+                 if (state === initialTerminal) return@collect
++                TabletExecution.observed(this@AapService, state)
+                 // Activity can advance the handshake before this conflated collector sees
+                 // Connected. Every observed live phase must retire obsolete Save launch work.
+                 if (state is CommManager.ConnectionState.Connected ||
+@@ -3458,6 +3460,7 @@
+     }
+ 
+     private fun initWifiModeWithOptionalWait() {
++        if (TabletExecution.local(this)) return
+         if (deferWirelessForUsbHandoff()) return
+ 
+         val settings = App.provide(this).settings
+@@ -4323,7 +4326,9 @@
+ 
+         when (intent?.action) {
+             ACTION_START_SELF_MODE       -> {
+-                selfLauncherManager.start(needsDummyVpn = intent.getBooleanExtra(EXTRA_SELF_MODE_VPN, false))
++                if (!TabletExecution.admit(this, intent)) return START_STICKY
++                userExitedAA = false
++                selfLauncherManager.start()
+                 safeMediaSessionCall {
+                     it.isActive = false
+                     it.setMetadata(null)
+@@ -4340,7 +4345,7 @@
+                 }
+             }
+             ACTION_START_WIRELESS        -> {
+-                startWirelessForSettings()
++                if (!TabletExecution.local(this)) startWirelessForSettings()
+             }
+             ACTION_START_WIRELESS_SCAN   -> {
+                 val settings = App.provide(this).settings
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/self/SelfLauncherManager.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/self/SelfLauncherManager.kt
+@@ -1,4 +1,6 @@
+ package com.andrerinas.openheadunit.connection.self
++
++import com.andrerinas.openheadunit.tabruta.TabletExecution
+ 
+ import android.annotation.SuppressLint
+ import android.content.Context
+@@ -151,8 +153,13 @@
+             val services = SelfLauncherServices(service, wifiLauncherManager, settingsRestart)
+             val launchers: Array<SelfLauncher>
+ 
+-            val path = installedPath(service)
++            // Local execution always talks to Google's Head Unit Server. Do not start a
++            // wireless server, request a VPN or synthesize legacy discovery on the tablet.
++            val path = installedPath(service)?.let {
++                if (TabletExecution.local(service)) SelfLaunchPath.HEADUNIT_SERVER else it
++            }
+             if (path == null) {
++                TabletExecution.failed(service)
+                 // No launcher can reach an app that is not there, and their failures named nothing.
+                 if (launchJob === coroutineContext[Job]) launchInFlight = false
+                 isActive = false
+@@ -209,6 +216,7 @@
+             if (!anySucceeded) {
+                 AppLog.e("SelfMode: All launchers failed")
+                 if (SelfLaunchCoalescePolicy.mayReportAllLaunchersFailed(commManager.isConnected)) {
++                    TabletExecution.failed(service)
+                     // Report without disconnecting: another launch method may still connect to
+                     // the server we opened. Reporting hides the "connecting" overlay while leaving
+                     // that server and its network available for the late arrival.
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/self/launchers/SelfLauncherV17_4.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/self/launchers/SelfLauncherV17_4.kt
+@@ -1,6 +1,7 @@
+ package com.andrerinas.openheadunit.connection.self.launchers
+ 
+ import android.widget.Toast
++import com.andrerinas.openheadunit.tabruta.TabletExecution
+ import com.andrerinas.openheadunit.connection.self.SelfLauncher
+ import com.andrerinas.openheadunit.connection.self.SelfLauncherManager
+ import com.andrerinas.openheadunit.connection.self.SelfLauncherServices
+@@ -23,6 +24,8 @@
+         }
+ 
+         if (!success && !commManager.isConnected) {
++            // TabRuta shows setup steps in the foreground. A power event never opens Settings.
++            if (TabletExecution.local(services.aap)) return false
+             AppLog.w("SelfMode: Headunit Server (127.0.0.1:5277) is NOT running.")
+             ToastUtils.showToast(
+                 services.aap,

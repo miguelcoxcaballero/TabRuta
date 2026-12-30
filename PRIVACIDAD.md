@@ -1,6 +1,6 @@
 # Privacidad y permisos
 
-TabRuta recibe una proyección local. El móvil sigue ejecutando Android Auto.
+TabRuta recibe una proyección local. Al conectar un teléfono, el móvil ejecuta Android Auto.
 La tablet muestra los datos que el teléfono transmite, incluidas las notificaciones
 que tengas habilitadas. Conecta solo tu propio móvil y usa una red privada.
 
@@ -8,16 +8,35 @@ que tengas habilitadas. Conecta solo tu propio móvil y usa una red privada.
 | --- | --- |
 | USB | Android pide autorizar el dispositivo para intercambiar vídeo, sonido y controles. |
 | Bluetooth y dispositivos cercanos | Vinculación y detección del móvil para iniciar el modo inalámbrico. |
-| Wi-Fi, red e Internet | Wi-Fi Direct, punto de acceso local y conexión TCP con el servidor del móvil. Consulta de actualizaciones en GitHub. |
+| Wi-Fi, red e Internet | Wi-Fi Direct, punto de acceso local y conexión TCP con el servidor del móvil o de la propia tablet. Consulta de actualizaciones en GitHub. |
 | Ubicación | Android puede exigir la ubicación activa y el acceso preciso para identificar la red local desde Android 11. La ayuda de vinculación no pide coordenadas GPS. Para navegar se usa por defecto la posición del móvil. |
-| Micrófono | Audio en directo hacia el móvil cuando solicita entrada de voz. Se puede desactivar en Audio y voz. |
+| Micrófono | Audio en directo cuando Android Auto solicita entrada de voz. Se puede desactivar en Audio y voz. |
 | Notificaciones y servicio en primer plano | Mantienen la conexión visible y permiten controlar la sesión y la reproducción. |
 | Audio y pantalla activa | Reproducción multimedia, gestión de foco de audio y pantalla encendida durante la proyección. |
 | Alimentación externa | Charge to Connect es opcional. Escucha los cambios de corriente con un aviso silencioso. Enciende la pantalla al recibir corriente y mantiene la CPU activa brevemente durante el cierre. |
 | Administrador del dispositivo | Android ofrece este permiso solo si pulsas Apagar la pantalla al aparcar. La única política declarada es el bloqueo de pantalla. Puedes quitarla en Energía antes de desinstalar. |
-| Instalación de aplicaciones | El instalador de Android confirma la actualización elegida. Puedes retirar el permiso de instalar aplicaciones desconocidas en Ajustes. |
+| Instalación de aplicaciones | El instalador de Android pide confirmación al actualizar TabRuta o importar Android Auto. Puedes retirar el permiso de instalar aplicaciones desconocidas en Ajustes. |
 
-La búsqueda de teléfonos solo se inicia desde la pantalla de conexión.
+En **Ejecución nativa** el receptor se conecta a Android Auto en la propia tablet
+por `127.0.0.1:5277`. Las aplicaciones de Google y sus permisos son independientes
+de TabRuta. Usa una red de confianza y detén el servidor de la unidad principal
+en los ajustes de Android Auto al terminar.
+
+Al pulsar **Descargar última versión**, TabRuta consulta por HTTPS el listado de
+Android Auto y las fichas de APKMirror. Este servicio recibe la dirección IP de
+la conexión y la solicitud. La versión de Android y la densidad se comparan
+localmente. La ficha elegida se abre en el navegador. Google Play también se abre
+solo a petición del usuario. Si eliges importar el paquete, el
+selector de Android concede acceso al archivo que elijas. TabRuta comprueba
+localmente el identificador y la firma de Google, envía las partes necesarias al instalador del
+sistema y elimina sus copias temporales. Conservas el original en Descargas.
+La aplicación no sube el archivo ni necesita permiso de gestión de todos los archivos.
+
+Si activas **Remove Android Auto’s black borders**, se analizan en memoria
+hasta cinco fotogramas iniciales de la superficie de proyección mientras carga.
+Se descartan después de la medición. No se guardan en disco ni se transmiten.
+
+La búsqueda de teléfonos se inicia desde Conexión o al elegir otro móvil en Ejecución.
 Con el receptor inalámbrico activo, la app recuerda el teléfono que ya llegó
 a proyectar y la red que funcionó. Al volver a la app, recuperar las radios o recibir corriente con Charge to Connect activo,
 comprueba que ese teléfono sigue vinculado. El aviso de que hay una conexión

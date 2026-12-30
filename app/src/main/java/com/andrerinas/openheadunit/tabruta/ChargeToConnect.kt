@@ -139,6 +139,7 @@ internal object ChargeToConnect {
         if (next != ChargePhase.GRACE) prefs(ctx).edit().putBoolean(PARKED, next.waiting).apply()
         home?.get()?.let { configureScreen(it.window) }
         if (next.waiting) {
+            TabletExecution.reset()
             pendingRestart = false
             receiverRequest = -1L
         }
@@ -160,14 +161,16 @@ internal object ChargeToConnect {
             pendingRestart = true
             return
         }
-        if (service != null || pending(receiverRequest)) return
-        if (enabled(ctx)) WirelessSession.restoreForPower(ctx)
-        receiverRequest = SystemClock.elapsedRealtime()
+        val localCommand = TabletExecution.command(ctx)
+        if (localCommand == null && (service != null || pending(receiverRequest))) return
+        if (enabled(ctx) && localCommand == null) WirelessSession.restoreForPower(ctx)
+        if (service == null) receiverRequest = SystemClock.elapsedRealtime()
         try {
-            ContextCompat.startForegroundService(ctx, Intent(ctx, AapService::class.java))
+            ContextCompat.startForegroundService(ctx, localCommand ?: Intent(ctx, AapService::class.java))
         } catch (_: RuntimeException) {
             // Some firmwares require tapping the monitor notification to foreground the task.
             receiverRequest = -1L
+            if (localCommand != null) TabletExecution.needsSetup()
             ChargeService.active?.needsForeground()
         }
     }
@@ -175,6 +178,7 @@ internal object ChargeToConnect {
     fun receiverCreated() { receiverRequest = -1L }
 
     fun receiverStopped(ctx: Context) {
+        TabletExecution.receiverStopped()
         if (current.value.waiting) ChargeService.active?.releaseHold()
         receiverRequest = -1L
         if (!pendingRestart) return
