@@ -54,8 +54,8 @@ async function check(browser, url, width) {
       ).size,
     })), {width, images: true, anchors: [], ids: true});
     assert.equal(await page.locator("#apk").getAttribute("href"),
-      "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.6/TabRuta-1.1.6.apk");
-    assert.equal(await page.locator(".specs dd").first().textContent(), "1.1.6");
+      "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.7/TabRuta-1.1.7.apk");
+    assert.equal(await page.locator(".specs dd").first().textContent(), "1.1.7");
     assert.equal(await page.locator(".capture[data-title='Energía'] img").count(), 1);
     assert.match(await page.locator("#energia").textContent(), /Charge to Connect/);
     assert.match(await page.locator("#energia").textContent(), /Tras 3 segundos sin corriente/);
@@ -105,7 +105,8 @@ async function check(browser, url, width) {
     assert(await page.locator("#aire").isVisible());
     await page.locator('a[href="#ejecucion"]').click();
     assert(await page.locator("#ejecucion[open]").isVisible());
-    assert.match(await page.locator("#ejecucion").textContent(), /Descargar última versión.*Importar paquete.*Iniciar servidor de la unidad principal/s);
+    assert.match(await page.locator("#ejecucion").textContent(), /Proyección local.*Descargar última versión.*Importar paquete.*Iniciar servidor de la unidad principal.*Conectar en esta tablet.*Usar mi móvil/s);
+    assert.match(await page.locator("details").filter({ hasText: "Remove Android Auto’s black borders" }).textContent(), /30 segundos.*zoom suave.*Diagnóstico y permisos/s);
     await page.locator('a[href="#alternativa"]').click();
     assert(await page.locator("#alternativa[open]").isVisible());
     await page.locator("summary").first().click();

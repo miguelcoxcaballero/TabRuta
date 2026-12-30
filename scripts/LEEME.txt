@@ -1,10 +1,10 @@
-TabRuta 1.1.6 para tablets Samsung Galaxy
+TabRuta 1.1.7 para tablets Samsung Galaxy
 =========================================
 
-Instala TabRuta-1.1.6.apk en la tablet. En Ejecución puedes elegir otro
-móvil o probar Android Auto directamente en la tablet.
+Instala TabRuta-1.1.7.apk en la tablet. En Ejecución puedes elegir otro
+móvil o probar la proyección local si la tablet es compatible.
 
-En Ejecución nativa, usa la aplicación de Google si ya aparece. Si falta,
+En Proyección local, usa la aplicación de Google si ya aparece. Si falta,
 prueba Google Play. Descargar última versión busca la versión estable de
 Android Auto para la tablet en APKMirror. Pulsa Download APK Bundle y, sin
 extraerlo, vuelve a TabRuta y elige Importar paquete. TabRuta comprueba la
@@ -12,12 +12,17 @@ firma de Google. Android te pedirá confirmación. La aplicación de Google se
 obtiene por separado.
 
 En Pantalla puedes activar Remove Android Auto’s black borders antes de
-conectar. Solo ajusta la imagen durante la carga si detecta un marco fino.
+conectar. TabRuta busca un marco fino durante los primeros 30 segundos de
+vídeo. Si lo confirma con el mapa ya visible, el zoom se aplica suavemente
+y se pausa mientras tocas la pantalla. En Ayuda, abre Diagnóstico y permisos
+para consultar el resultado en la línea Bordes.
 
 En los ajustes de Android Auto de la tablet, toca Versión diez veces, acepta y
 activa Iniciar servidor de la unidad principal en el menú de tres puntos.
-Comprueba que se admiten coches nuevos. Vuelve a TabRuta y toca Iniciar Android
-Auto. Usa una red de confianza. Detén el servidor al terminar. Charge to Connect
+Comprueba que se admiten coches nuevos. Vuelve a TabRuta y toca Conectar en
+esta tablet. TabRuta no puede activar el servidor de Google. Si falla, pulsa
+Ver opciones o Usar mi móvil para recuperar la conexión anterior.
+Usa una red de confianza. Detén el servidor al terminar. Charge to Connect
 puede reutilizarlo si sigue activo. El modo es experimental y algunas tablets
 carecen de los permisos de sistema que exige Google.
 
@@ -47,14 +52,14 @@ interrumpir la conexión. Tras 75 segundos de espera aparece un aviso tenue.
 Las Galaxy Tab S5e Wi-Fi y LTE requieren Android 10 o posterior.
 La S5e y la S6 Lite arrancan con el perfil de 720p. Se necesita Android
 de 64 bits. Si tenías el error de análisis del paquete en Android 10, abre
-TabRuta-1.1.6.apk. La versión 1.1.2 requería Android 11. Para el enlace automático,
+TabRuta-1.1.7.apk. La versión 1.1.2 requería Android 11. Para el enlace automático,
 completa una proyección y deja el receptor activo. La indicación de llamadas
 de Android no acredita que el móvil esté proyectando.
 
 La proyección completa queda pendiente de prueba con tu tablet y tu móvil.
 Los códecs, asistentes, llamadas y aplicaciones dependen de los equipos.
 La guía, los ajustes de privacidad, las pruebas y las licencias se encuentran
-en TabRuta-fuentes-1.1.6.zip. SHA256SUMS.txt permite comprobar los archivos.
+en TabRuta-fuentes-1.1.7.zip. SHA256SUMS.txt permite comprobar los archivos.
 
 PUBLICAR EN LA CUENTA miguelcoxcaballero
 
@@ -86,7 +91,7 @@ direcciones confirmadas. La activación de Pages puede tardar varios minutos.
 
 El script crea el repositorio público miguelcoxcaballero/TabRuta si no existe,
 sube la rama main y publica la APK, las fuentes y las huellas en la versión
-v1.1.6. Sirve docs desde main en GitHub Pages. Admite un repositorio vacío,
+v1.1.7. Sirve docs desde main en GitHub Pages. Admite un repositorio vacío,
 la revisión anterior exacta o la misma entrega, con o sin el catálogo A
 correspondiente. No hace un push forzado. Si el destino
 ya contiene otro proyecto, se detiene. Puedes repetir el comando tras una

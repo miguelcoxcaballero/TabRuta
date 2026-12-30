@@ -1,0 +1,47 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
+@@ -1522,6 +1522,7 @@
+     }
+ 
+     override fun onPause() {
++        borderZoom?.onMotion(MotionEvent.ACTION_CANCEL)
+         clearTwoFingerTracking()
+         isForeground = false
+         stopIdleRelock()
+@@ -2602,6 +2603,7 @@
+     private val commManager get() = App.provide(this).commManager
+ 
+     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
++        borderZoom?.onMotion(ev.actionMasked)
+         // A locked unit passes no touch on: not to Android Auto, not to this screen's buttons or
+         // its unlocked gestures. Re-read the lock state on each new touch in case a broadcast was
+         // missed.
+@@ -3530,7 +3532,7 @@
+         // A renderer replacement while driving reuses the initial decision, never starts a zoom.
+         val previousFit = borderZoom?.fit
+         borderZoom = if (StreamBorders.enabled(this) && (overlayState == OverlayState.STARTING || previousFit != null))
+-            StreamBorders(view, previousFit) else null
++            StreamBorders(view, previousFit) { videoDecoder.lastFrameRenderedMs } else null
+         container.addView(borderZoom ?: view)
+         videoDecoder.softwareYuvFrameSink = projectionView as? SoftwareYuvFrameSink
+         if (videoDecoder.softwareYuvFrameSink != null) {
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/self/launchers/SelfLauncherV17_4.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/self/launchers/SelfLauncherV17_4.kt
+@@ -2,6 +2,7 @@
+ 
+ import android.widget.Toast
+ import com.andrerinas.openheadunit.tabruta.TabletExecution
++import com.andrerinas.openheadunit.tabruta.LocalAndroidAuto
+ import com.andrerinas.openheadunit.connection.self.SelfLauncher
+ import com.andrerinas.openheadunit.connection.self.SelfLauncherManager
+ import com.andrerinas.openheadunit.connection.self.SelfLauncherServices
+@@ -17,6 +18,9 @@
+     override val name = "v17.4+"
+ 
+     override suspend fun run(): Boolean {
++        if (services.settingsRestart == null && TabletExecution.local(services.aap)) {
++            return LocalAndroidAuto.connect(services, commManager)
++        }
+         // Call withContext directly, not on 'service'
+         val success = withContext(Dispatchers.IO) {
+             commManager.connect("127.0.0.1", 5277, expectedState = services.settingsRestart)

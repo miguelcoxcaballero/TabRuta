@@ -74,4 +74,59 @@ class BlackBorderDetectorTest {
         assertNull(a.confirmedBy(a.copy(bottom = 9)))
         assertEquals(a.copy(left = 5), a.confirmedBy(a.copy(left = 5, top = 5)))
     }
+
+    @Test fun twoBlackBarsAndSparseCompressionSpecklesDoNotHideTheMapEdge() {
+        val result = BlackBorderDetector.measure(1920, 1080, 1f, 1f, false) { x, y ->
+            when {
+                x == 192 && y < 3 -> 0x484848
+                y == 108 && x < 7 -> 0x383838
+                y < 6 || x < 6 || y >= 990 || x >= 1800 -> 0x101214
+                else -> 0x222327
+            }
+        }
+        assertEquals(BorderFit(1920, 1080, 6, 6, 6, 6), result)
+    }
+
+    @Test fun blackHeaderAndTaskbarNeverMakeTheImageCropByTheirFullHeight() {
+        assertEquals(BorderFit(1280, 720, 6, 6, 6, 6), image(1280, 720, 6, 42, 6, 76))
+        assertNull(image(1280, 720, 6, 0, 6, 76))
+    }
+
+    @Test fun existingCropCanLeaveAnEntirePairOfEdgesFlush() {
+        assertEquals(BorderFit(1600, 1080, 0, 6, 0, 6), image(1920, 1080, 160, 6, 160, 6, sx = 1.2f))
+        assertNull(image(1920, 1080, 0, 6, 0, 6))
+        assertNull(image(1920, 1080, 6, 0, 6, 0))
+    }
+
+    @Test fun blueChromaBleedAtBlackVideoEdgesIsNotTheStartOfTheMap() {
+        for (edge in listOf(1, 2, 3, 6, 8)) {
+            val fit = BlackBorderDetector.measure(1280, 720, 1f, 1f, false) { x, y ->
+                when {
+                    x < edge || y < edge -> if (x == edge - 1 || y == edge - 1) 0x090e1c else 0
+                    x >= 1090 || y >= 635 -> 0
+                    else -> 0x354050
+                }
+            }
+            assertEquals(BorderFit(1280, 720, edge, edge, edge, edge), fit)
+        }
+    }
+
+    @Test fun brightOrSaturatedContentStillLimitsTheCropEvenWithDarkNeighbours() {
+        for (color in listOf(0x002450, 0x12101d, 0x000030, 0x00aaff)) {
+            val fit = BlackBorderDetector.measure(1280, 720, 1f, 1f, false) { x, y ->
+                if (x < 6 && y in 125..140) color
+                else if (x < 6 || x >= 1274 || y < 6 || y >= 714) 0
+                else 0x354050
+            }
+            assertNull(fit)
+        }
+    }
+
+    @Test fun smallIrregularLightRunAtTheEdgeIsRealContent() {
+        val result = BlackBorderDetector.measure(1280, 720, 1f, 1f, false) { x, y ->
+            if (x < 8 && y in 120..155) 0xeeeeee
+            else if (x < 8 || y < 8 || x >= 1272 || y >= 712) 0 else 0xcccccc
+        }
+        assertNull(result)
+    }
 }

@@ -130,7 +130,7 @@ internal class TabletOptions(
         body.addView(ui.section("Al encender el coche"))
         body.addView(ui.note("Verás un indicador sobre fondo negro hasta que aparezca Android Auto. Toca la pantalla para ver el progreso sin interrumpir la conexión."))
         when {
-            TabletExecution.local(s) -> body.addView(ui.Action(R.drawable.ruta_tablet, "Ejecución nativa",
+            TabletExecution.local(s) -> body.addView(ui.Action(R.drawable.ruta_tablet, "Proyección local",
                 "Se intentará iniciar Android Auto en esta tablet. El servidor de la unidad principal debe seguir activo.",
                 home.onExecution).view, ui.lp())
             WirelessSession.hasReturnTarget(ctx) -> body.addView(ui.note(
@@ -210,7 +210,7 @@ internal class TabletOptions(
         body.toggle("Remove Android Auto’s black borders", StreamBorders.enabled(ctx)) { enabled ->
             StreamBorders.setEnabled(ctx, enabled)
         }
-        body.addView(ui.note("Al conectar, ajusta la imagen antes de mostrarla. Si no detecta un borde negro fino, mantiene el tamaño original."))
+        body.addView(ui.note("Busca el marco negro durante los primeros 30 segundos. Si aparece más tarde que el mapa, la imagen se amplía suavemente. Sin un borde claro, conserva el tamaño original."))
         body.toggle("Controles más grandes", s.dpiPixelDensity > 0, ::setControlSize)
         val orientation = ScreenOrientationPolicy.effective(
             s.screenOrientation, Build.VERSION.SDK_INT, ctx.resources.configuration.smallestScreenWidthDp,
@@ -266,7 +266,7 @@ internal class TabletOptions(
             s.micNoiseSuppressor = enabled
         }
         body.addView(ui.note(if (TabletExecution.local(s))
-            "El tono usa la salida multimedia de esta tablet. Las llamadas y mensajes de otro móvil no se transfieren en ejecución nativa."
+            "El tono usa la salida multimedia de esta tablet. Las llamadas y mensajes de otro móvil no se transfieren en la proyección local."
         else "El tono se reproduce en la salida multimedia de la tablet. Las llamadas dependen del manos libres Bluetooth del teléfono o del coche."))
         home.showSection(Destination.AUDIO, body)
     }
@@ -357,7 +357,7 @@ internal class TabletOptions(
         val copy = listOf(
             "${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
             "Ventana de ${screen.width()} × ${screen.height()} px",
-            if (TabletExecution.local(s)) "Ejecución nativa · " + AndroidAutoPackage.read(ctx).let { aa ->
+            if (TabletExecution.local(s)) "Proyección local · " + AndroidAutoPackage.read(ctx).let { aa ->
                 when (aa.state) {
                     AndroidAutoPackage.State.READY -> "Android Auto " + aa.version
                     AndroidAutoPackage.State.MISSING -> "Falta Android Auto"
@@ -377,7 +377,10 @@ internal class TabletOptions(
             "Permiso de micrófono · " + yes(mic),
             "Proyección conectada · " + yes(if (TabletExecution.local(s))
                 TabletExecution.stage.value == TabletExecution.Stage.LIVE else app.commManager.isConnected),
-            ProjectionMeter.diagnostics() + if (TabletExecution.local(s)) "" else WirelessSession.diagnostics()
+            StreamBorders.diagnostics(ctx),
+            ProjectionMeter.diagnostics() + if (TabletExecution.local(s)) {
+                TabletExecution.problem?.let { "\nProyección local · " + it.title }.orEmpty()
+            } else WirelessSession.diagnostics()
         ).joinToString("\n")
         present(MaterialAlertDialogBuilder(ctx).setTitle("Diagnóstico local").setMessage(copy)
             .setPositiveButton("Permisos") { _, _ ->

@@ -1,111 +1,197 @@
 package com.andrerinas.openheadunit.tabruta
 
+import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
-import android.view.PixelCopy
-import android.view.SurfaceView
-import android.view.TextureView
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
-import com.andrerinas.openheadunit.view.GlProjectionView
 import kotlinx.coroutines.*
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
- * Wrap only the video. The normal projection scale, the dimmer, touch overlay and loading
- * screen stay independent. A black cover blocks the very first buffer, including on warm start.
+ * Keep Android Auto's own scale and touch overlay independent. The fast path sets the
+ * transform behind the loading screen. A late map gets one eased zoom, never a jump.
  */
-internal class StreamBorders(private val video: View, previous: BorderFit? = null) : FrameLayout(video.context) {
+internal class StreamBorders(
+    private val video: View,
+    previous: BorderFit? = null,
+    private val frameClock: () -> Long = { 0L }
+) : FrameLayout(video.context) {
     companion object {
         private const val KEY = "remove_android_auto_black_borders"
-        private const val MAX_WAIT_MS = 480L
+        private const val COVER_MS = 160L
+        private const val WINDOW_MS = 30_000L
+        private const val ZOOM_MS = 460L
+        // Sparse reads after the splash screen. An apparent edge gets a prompt second read.
+        private val samples = longArrayOf(0, 75, 260, 520, 900, 1400, 2100, 3000, 4100, 5400,
+            7000, 9000, 11500, 14000, 16500, 19000, 21500, 24000, 26500, 29500)
+        private var report = "Sin medición en esta sesión"
         fun enabled(ctx: Context) = ctx.getSharedPreferences("tabruta", Context.MODE_PRIVATE).getBoolean(KEY, false)
         fun setEnabled(ctx: Context, value: Boolean) {
             ctx.getSharedPreferences("tabruta", Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
+            report = "Pendiente de la próxima conexión"
         }
+        fun diagnostics(ctx: Context) = "Bordes · " + if (enabled(ctx)) report else "Desactivado"
     }
 
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val cover = View(context).apply { setBackgroundColor(Color.BLACK) }
     private var reveal: (() -> Unit)? = null
-    private var settled = false
+    private var started = previous != null
+    private var released = previous != null
     private var closed = false
-    private val timeout = Runnable { finish(null) }
-    private val uncover: Runnable = object : Runnable {
-        override fun run() {
-            if (!closed && reveal != null) {
-                main.removeCallbacks(this)
-                removeView(cover)
-                val ready = reveal
-                reveal = null
-                ready?.invoke()
-            }
-        }
+    private var touching = false
+    private var animation: ValueAnimator? = null
+    private var fraction = if (previous == null) 0f else 1f
+    private val uncover = Runnable { showVideo() }
+    private val deadline = Runnable {
+        report = "Sin ajuste · terminó el tiempo de medición"
+        scope.cancel()
     }
     var fit: BorderFit? = previous
         private set
 
     init {
         addView(video)
-        if (previous != null) {
-            settled = true
-            adjust()
-        } else addView(cover, LayoutParams(-1, -1))
+        if (previous == null) addView(cover, LayoutParams(-1, -1)) else adjust()
     }
 
-    /** All first-frame paths (decoder, watchdog and reconnect) share a single decision. */
+    /** Decoder, watchdog and reconnect share one startup. Sampling does not hold up the map. */
     fun hold(onReady: () -> Unit): Boolean {
         if (closed) return true
-        if (reveal != null) return true
-        if (settled) return false
+        if (started) return !released
+        started = true
         reveal = onReady
-        main.postDelayed(timeout, MAX_WAIT_MS)
-        scope.launch {
-            var last: BorderFit? = null
-            repeat(5) { index ->
-                if (index > 0) delay(40L + index * 10)
-                val candidate = try { sample() }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { null }
-                    catch (_: OutOfMemoryError) { return@launch finish(null) }
-                if (!isActive || settled || closed) return@launch
-                if (candidate != null) {
-                    val safe = last?.confirmedBy(candidate)
-                    if (safe != null) return@launch finish(safe)
-                }
-                last = candidate
-            }
-            finish(null)
-        }
+        report = "Buscando el marco de Android Auto"
+        main.postDelayed(uncover, COVER_MS)
+        main.postDelayed(deadline, WINDOW_MS)
+        scope.launch { measureStartup() }
         return true
     }
 
-    private fun finish(result: BorderFit?) {
-        if (settled || closed) return
-        settled = true
-        main.removeCallbacks(timeout)
-        scope.cancel()
+    private fun showVideo() {
+        if (closed || released) return
+        released = true
+        main.removeCallbacks(uncover)
+        removeView(cover)
+        val ready = reveal
+        reveal = null
+        ready?.invoke()
+    }
+
+    private suspend fun measureStartup() {
+        val reader = BorderFrames(video, main)
+        val start = SystemClock.uptimeMillis()
+        var lastReadAt = -1L
+        var lastFrame = -1L
+        var last: BorderFit? = null
+        var index = 0
+        var attempts = 0
+        try {
+            while (index < samples.size || last != null) {
+                val now = SystemClock.uptimeMillis() - start
+                val due = if (last != null) now + 75L else samples[index++]
+                if (due >= WINDOW_MS || attempts >= samples.size * 2) break
+                delay((due - now).coerceAtLeast(0))
+                currentCoroutineContext().ensureActive()
+                val elapsed = SystemClock.uptimeMillis() - start
+                if (closed || elapsed >= WINDOW_MS) break
+                // A slow decoder might have crossed several scheduled points. Never catch up
+                // by copying the exact same buffer in a burst.
+                while (index < samples.size && samples[index] <= elapsed) index++
+                val stamp = frameClock()
+                if (last == null && stamp > 0 && stamp == lastFrame && elapsed - lastReadAt < 1900) continue
+                val before = reader.reads
+                attempts++
+                val candidate = try { reader.read() }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: RuntimeException) { null }
+                currentCoroutineContext().ensureActive()
+                if (closed || SystemClock.uptimeMillis() - start >= WINDOW_MS) break
+                if (reader.reads > before) {
+                    lastFrame = stamp
+                    lastReadAt = elapsed
+                }
+                val safe = candidate?.let { last?.confirmedBy(it) }
+                if (safe != null) {
+                    report = "Marco de ${safe.width} × ${safe.height} · lados ${safe.left}/${safe.right} px" +
+                        " · arriba/abajo ${safe.top}/${safe.bottom} px · ${elapsed} ms"
+                    applyOnce(safe)
+                    return
+                }
+                last = if (last == null) candidate else null
+            }
+            if (!closed) report = when {
+                reader.reads > 0 -> "Sin marco estable en ${reader.reads} lecturas. Tamaño original."
+                reader.copyError != null -> "No se pudo leer el vídeo (PixelCopy ${reader.copyError})."
+                else -> "No se pudo leer la superficie de vídeo."
+            }
+        } catch (_: OutOfMemoryError) {
+            report = "Memoria insuficiente para medir el vídeo."
+        } finally {
+            main.removeCallbacks(deadline)
+            reader.close()
+        }
+    }
+
+    private fun applyOnce(result: BorderFit) {
+        if (closed || fit != null) return
         fit = result
-        if (result == null) return uncover.run()
-        adjust()
-        // Latch the transform in a traversal while still covered. No animated zoom or late retry.
-        postOnAnimation { if (!closed) postOnAnimation(uncover) }
-        main.postDelayed(uncover, 100)
+        if (!released) {
+            main.removeCallbacks(uncover)
+            fraction = 1f
+            adjust()
+            // Let SurfaceFlinger latch the scaled buffer before dropping the black cover.
+            postOnAnimation { if (!closed) postOnAnimation(uncover) }
+            main.postDelayed(uncover, 80)
+        } else if (!touching) animateFit()
+    }
+
+    private fun animateFit() {
+        if (closed || fraction >= 1f || fit == null || animation != null) return
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            fraction = 1f
+            adjust()
+            return
+        }
+        animation = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ZOOM_MS
+            interpolator = PathInterpolator(.4f, 0f, .2f, 1f)
+            addUpdateListener {
+                fraction = it.animatedValue as Float
+                adjust()
+                if (fraction >= 1f) animation = null
+            }
+        }
+        animation?.start()
+    }
+
+    /** Never move a map or button out from under a finger. */
+    fun onMotion(action: Int) {
+        when (action) {
+            MotionEvent.ACTION_DOWN -> {
+                touching = true
+                animation?.pause()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                touching = false
+                if (released) animation?.resume() ?: animateFit()
+            }
+        }
     }
 
     private fun adjust() {
         val trim = fit ?: return
-        scaleX = trim.zoomX
-        scaleY = trim.zoomY
-        translationX = trim.offsetX(width * abs(video.scaleX).coerceAtMost(1f))
-        translationY = trim.offsetY(height * abs(video.scaleY).coerceAtMost(1f))
+        scaleX = 1f + (trim.zoomX - 1f) * fraction
+        scaleY = 1f + (trim.zoomY - 1f) * fraction
+        translationX = trim.offsetX(width * abs(video.scaleX).coerceAtMost(1f)) * fraction
+        translationY = trim.offsetY(height * abs(video.scaleY).coerceAtMost(1f)) * fraction
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -113,50 +199,18 @@ internal class StreamBorders(private val video: View, previous: BorderFit? = nul
         adjust()
     }
 
-    fun inputX(x: Float, width: Float) = fit?.inputX(x, width, translationX) ?: x
-    fun inputY(y: Float, height: Float) = fit?.inputY(y, height, translationY) ?: y
+    // Input must follow the displayed transform, not the target of a running animation.
+    fun inputX(x: Float, width: Float) = BorderFit.inverse(x, width, translationX, scaleX)
+    fun inputY(y: Float, height: Float) = BorderFit.inverse(y, height, translationY, scaleY)
 
     fun close() {
         closed = true
-        main.removeCallbacks(timeout)
+        main.removeCallbacks(deadline)
         main.removeCallbacks(uncover)
         removeCallbacks(uncover)
+        animation?.cancel()
+        animation = null
         reveal = null
         scope.cancel()
-    }
-
-    /** PixelCopy reads the video surface itself, never the window with the cover on top.
-     * A late callback still owns its bitmap until the copy returns, even after cancellation.
-     */
-    private suspend fun sample(): BorderFit? {
-        if (!video.isAttachedToWindow) return null
-        val surface = (video as? SurfaceView)?.holder
-        val texture = video as? TextureView
-        val sw = surface?.surfaceFrame?.width() ?: video.width
-        val sh = surface?.surfaceFrame?.height() ?: video.height
-        val sx = video.scaleX
-        val sy = video.scaleY
-        if (sw <= 0 || sh <= 0 || (surface?.surface?.isValid != true && texture?.isAvailable != true)) return null
-        val fraction = minOf(1f, 1920f / maxOf(sw, sh))
-        val w = (sw * fraction).roundToInt()
-        val h = (sh * fraction).roundToInt()
-        val buffer = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        try {
-            val ok = if (surface != null) {
-                val source = surface.surface
-                withContext(Dispatchers.IO) {
-                    suspendCoroutine { done ->
-                        PixelCopy.request(source, buffer, { status -> done.resume(status == PixelCopy.SUCCESS) }, main)
-                    }
-                }
-            } else texture?.getBitmap(buffer) != null
-            if (!ok) return null
-            val result = withContext(Dispatchers.Default) {
-                BlackBorderDetector.measure(w, h, sx, sy, video is GlProjectionView, buffer::getPixel)
-            }
-            return result?.takeIf { video.scaleX == sx && video.scaleY == sy }
-        } finally {
-            buffer.recycle()
-        }
     }
 }

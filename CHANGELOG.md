@@ -1,3 +1,10 @@
+# TabRuta 1.1.7
+
+- Si activas el ajuste de bordes en Pantalla, TabRuta busca el marco durante los primeros 30 segundos de vídeo. Si aparece tarde, aplica un solo zoom gradual que se pausa mientras tocas la pantalla.
+- En Ayuda puedes consultar cuántos píxeles se han ajustado o por qué se ha conservado la imagen original.
+- En Ejecución, Proyección local comprueba si Android Auto responde en esta tablet. Si el servidor de Google está apagado, ya no se pide aceptar un aviso que no ha aparecido. Puedes volver al móvil vinculado desde la misma pantalla.
+- La proyección local sigue necesitando el servidor de Android Auto instalado y activo en la tablet. TabRuta no puede encenderlo por su cuenta.
+
 # TabRuta 1.1.6
 
 - En Ejecución, elige otro móvil o intenta usar la app de Android Auto instalada en la tablet.

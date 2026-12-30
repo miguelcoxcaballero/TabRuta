@@ -33,6 +33,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     var onUsb: () -> Unit = {}
     var onExecution: () -> Unit = {}
     var onLocal: () -> Unit = {}
+    var onPhone: () -> Unit = {}
     var onWireless: () -> Unit = {}
     var onAssist: () -> Unit = {}
     var onSettings: () -> Unit = {}
@@ -77,11 +78,18 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         if (parked) onPower() else when (state) {
             Status.ACTIVE_SESSION -> onProject()
             Status.CONNECTING, Status.SEARCHING, Status.RECONNECTING -> onCancel()
-            else -> if (local) onLocal() else onUsb()
+            else -> if (!local) onUsb()
+                else if (TabletExecution.stage.value == TabletExecution.Stage.SETUP) onExecution()
+                else onLocal()
         }
     }
     private val secondary = ui.Action(R.drawable.ruta_bluetooth, "Sin cables", "Usa Bluetooth y Wi-Fi Direct.") {
-        if (state == Status.ACTIVE_SESSION) onDisconnect() else if (local) onExecution() else onWireless()
+        when {
+            state == Status.ACTIVE_SESSION -> onDisconnect()
+            !local -> onWireless()
+            TabletExecution.stage.value == TabletExecution.Stage.SETUP -> onPhone()
+            else -> onExecution()
+        }
     }
     private val divider = ui.divider()
     private val stop = ui.button("Pausar Wi-Fi", R.drawable.ruta_pause) { onStopRadio() }.apply { visibility = GONE }
@@ -362,16 +370,16 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         heading.text = when {
             grace -> "Se ha cortado la corriente"
             busy -> "Iniciando Android Auto…"
-            setup -> "Revisa la configuración"
+            setup -> TabletExecution.problem?.title ?: "Proyección local no disponible"
             else -> "Android Auto en esta tablet"
         }
         caption.text = when {
             grace -> "En ${ChargePhase.GRACE_SECONDS} segundos se cerrará la proyección."
-            live -> "Ejecución nativa · ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
+            live -> "Proyección local · ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
             busy -> "Esperando la respuesta del servidor de la tablet."
             !localReady -> "Configura Android Auto en esta tablet para usarlo sin móvil."
-            setup -> "Android Auto no ha respondido. Comprueba el servidor de la unidad principal."
-            else -> "Inicia el servidor en los ajustes de Android Auto y vuelve aquí."
+            setup -> TabletExecution.problem?.explanation ?: "Revisa la configuración de Android Auto."
+            else -> "Si el servidor de Android Auto está activo, su imagen aparecerá en TabRuta."
         }
         art.visibility = if (busy) GONE else VISIBLE
         progress.visibility = if (busy) VISIBLE else GONE
@@ -382,10 +390,12 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
             live -> primary.set(R.drawable.ruta_devices, "Volver a Android Auto", "Continúa en la pantalla de proyección.")
             busy -> primary.set(R.drawable.ruta_pause, "Cancelar", "Detén el inicio de Android Auto.", ui.error, false)
             !localReady -> primary.set(R.drawable.ruta_tablet, "Configurar Android Auto", "Comprueba la aplicación de Google.")
-            else -> primary.set(R.drawable.ruta_play_arrow, if (setup) "Volver a intentar" else "Iniciar Android Auto",
+            setup -> primary.set(R.drawable.ruta_tablet, "Ver opciones", "Consulta el diagnóstico y la configuración local.")
+            else -> primary.set(R.drawable.ruta_play_arrow, "Conectar en esta tablet",
                 "Usa el servidor de esta tablet.")
         }
         if (live) secondary.set(R.drawable.ruta_power_settings_new, "Desconectar", "Finaliza la proyección y el audio.", ui.error, false)
+        else if (setup) secondary.set(R.drawable.ruta_bluetooth, "Usar mi móvil", "Vuelve a Bluetooth y Wi-Fi o USB sin borrar vínculos.")
         else secondary.set(R.drawable.ruta_devices, "Cambiar ejecución", "Consulta los pasos de inicio o usa un móvil.")
     }
 }

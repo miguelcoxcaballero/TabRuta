@@ -2,15 +2,11 @@ package com.andrerinas.openheadunit.tabruta
 
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.os.Build
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.RadioButton
-import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.R
-import com.andrerinas.openheadunit.connection.self.SelfLaunchRoutePolicy
-import com.andrerinas.openheadunit.connection.self.SelfLauncherManager
 import com.google.android.material.radiobutton.MaterialRadioButton
 
 /** Source selection and setup only. Google draws every frame of the projection. */
@@ -27,7 +23,7 @@ internal class ExecutionPage(
     fun show() = with(ui) {
         val local = TabletExecution.local(ctx)
         val body = page("Ejecución")
-        body.addView(section("Dónde se ejecuta Android Auto"))
+        body.addView(section("Origen de Android Auto"))
         val horizontal = paneWidth >= 800 && !largeText
         val choices = if (horizontal) row() else vertical()
         fun select(native: Boolean, title: String, summary: String) {
@@ -65,7 +61,7 @@ internal class ExecutionPage(
                 else lp().apply { if (native) topMargin = dp(8) })
         }
         select(false, "Conexión a un móvil", "Proyecta desde el teléfono por USB o Wi-Fi.")
-        select(true, "Ejecución nativa", "Usa Android Auto en la tablet sin móvil. Experimental.")
+        select(true, "Proyección local", "Requiere el servidor de Android Auto en esta tablet. Experimental.")
         body.addView(choices, lp())
         if (local) setup(body) else {
             body.addView(section("Teléfono"))
@@ -93,7 +89,8 @@ internal class ExecutionPage(
         }
         when (app.state) {
             AndroidAutoPackage.State.MISSING -> {
-                body.addView(section("Instala Android Auto en esta tablet"))
+                body.addView(section("Android Auto no está instalado"))
+                body.addView(note("TabRuta muestra la proyección. Android Auto se ejecuta por separado. Instalarlo no convierte la tablet en Android Automotive."))
                 body.addView(note("Prueba primero con Google Play. Si no aparece, puedes usar la descarga manual. Algunas tablets exigen que Android Auto venga de fábrica."))
                 action(R.drawable.ruta_play_arrow, "Abrir Google Play", "Instala Android Auto de Google LLC si está disponible.") {
                     AndroidAutoPackage.play(ctx)
@@ -115,24 +112,32 @@ internal class ExecutionPage(
             }
             AndroidAutoPackage.State.READY -> {
                 val stage = TabletExecution.stage.value
+                val problem = TabletExecution.problem
                 body.addView(section("Android Auto ${app.version} · Instalado"))
-                if (stage == TabletExecution.Stage.SETUP) {
-                    body.addView(note("No se inició la proyección. Comprueba que el servidor sigue activo y acepta los avisos de Android Auto en esta tablet."))
+                if (stage == TabletExecution.Stage.SETUP && problem != null) {
+                    body.addView(label(problem.title, 18, textColor, 500))
+                    body.addView(note(problem.explanation))
+                    action(R.drawable.ruta_bluetooth, "Usar mi móvil",
+                        "Vuelve a la conexión por Bluetooth y Wi-Fi o USB. Se conservan tus dispositivos.") {
+                        home.onPhone()
+                    }
+                } else {
+                    body.addView(note("La imagen y los controles se muestran aquí. Android Auto se ejecuta aparte y solo Google puede iniciar su servidor."))
                 }
-                if (roleMissing()) body.addView(note("Android no ha concedido a Android Auto todos los permisos de proyección. Si el servidor no responde, puede que esta tablet necesite Android Auto preinstalado."))
-                action(R.drawable.ruta_tablet, "Abrir ajustes de Android Auto",
-                    "Toca diez veces «Versión» y acepta las opciones de desarrollador.") {
-                    AndroidAutoPackage.settings(ctx)
-                }
-                body.addView(note("En «Coches conectados anteriormente», permite añadir coches nuevos. Vuelve al menú ⋮ de Android Auto y pulsa «Iniciar servidor de la unidad principal». Vuelve aquí cuando aparezca la notificación."))
+                if (problem != LocalProblem.ROLE && TabletExecution.missingRole(ctx))
+                    body.addView(note("A Android Auto le faltan permisos de sistema. Esta tablet puede necesitar que venga preinstalado."))
                 val label = when {
                     stage == TabletExecution.Stage.LIVE -> "Volver a Android Auto"
                     TabletExecution.connecting -> "Ver progreso"
-                    stage == TabletExecution.Stage.SETUP -> "Volver a intentar"
-                    else -> "Iniciar Android Auto"
+                    else -> "Conectar en esta tablet"
                 }
                 body.addView(button(label, R.drawable.ruta_play_arrow, start), lp(WRAP))
-                body.addView(note("Usa una red de confianza. Detén el servidor al terminar. Para el siguiente viaje, comprueba que siga activo."))
+                body.addView(section("Configuración de Google"))
+                action(R.drawable.ruta_tablet, "Abrir ajustes de Android Auto",
+                    "Toca diez veces «Versión», acepta y pulsa ⋮ → Iniciar servidor de la unidad principal.") {
+                    AndroidAutoPackage.settings(ctx)
+                }
+                body.addView(note("Permite añadir coches nuevos. Si aparece la notificación del servidor, vuelve y pulsa «Conectar en esta tablet». Usa una red de confianza y detén el servidor al terminar."))
                 body.addView(section("Actualizar Android Auto"))
                 action(R.drawable.ruta_play_arrow, "Abrir Google Play", "Comprueba si Google ofrece una actualización.") {
                     AndroidAutoPackage.play(ctx)
@@ -140,14 +145,5 @@ internal class ExecutionPage(
                 installActions()
             }
         }
-    }
-
-    private fun roleMissing(): Boolean {
-        val sdk = Build.VERSION.SDK_INT
-        if (sdk < 33) return false
-        val reads = SelfLauncherManager.aaRoleReads(ctx)
-        val s = App.provide(ctx).settings
-        return SelfLaunchRoutePolicy.lacksProjectionRole(sdk, reads) &&
-            !SelfLaunchRoutePolicy.formedBefore(reads, sdk, s.selfModeFormedAaUpdateTime, s.selfModeFormedSdk)
     }
 }

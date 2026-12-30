@@ -1,18 +1,38 @@
-# Comprobación de TabRuta 1.1.6
+# Comprobación de TabRuta 1.1.7
 
 TabRuta es un receptor experimental. Android Auto se ejecuta en el móvil o, si es compatible, en la tablet.
 La compatibilidad completa requiere una prueba con la tablet y el móvil
 que vayas a utilizar. Las pruebas de software no miden el alcance de la radio,
 la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
 
-## Ejecución y bordes en la versión 1.1.6
+## Ejecución y bordes en la versión 1.1.7
 
-- El selector se prueba con la aplicación de Google ausente, desactivada, instalada y sin firma de confianza. Se comprueba la vuelta al móvil y la conexión TCP local con un servidor de prueba en la tablet simulada.
+Pasaron 1.233 pruebas JUnit en 91 clases, sin omisiones, y 19 pruebas de distribución. En 440 casos de vídeo H.264 y 120 de H.265 generados para esta prueba, el detector no recortó contenido ni añadió zoom a imágenes sin marco. En tres de los casos H.264 con márgenes se conservó un píxel del borde.
+
+Se revisó el manifiesto de Android Auto 18.3.665024 en las variantes para Android 10 y Android 12 o posteriores. Google declara como privados (`android:exported="false"`) el servicio de la unidad principal y la actividad de proyección. La ruta local utiliza el [servidor documentado por Google](https://developer.android.com/training/cars/testing/dhu). Una APK instalada no demuestra que ese servidor esté activo ni que la tablet tenga los permisos necesarios.
+
+- Se prueba el selector con la aplicación de Google ausente, desactivada, instalada y sin firma de confianza. En **Proyección local**, las pruebas de red usan un servidor TCP de prueba. Cubren el puerto cerrado, el arranque tardío, la entrega de la única conexión al receptor y la cancelación. Se comprueba que un puerto abierto por sí solo no se anuncie como Android Auto y que se pueda volver al móvil vinculado.
 - La selección de versiones se prueba con listados desordenados, betas, otros procesadores, versiones de Android y páginas que cambian. Las pruebas opcionales leen capturas HTML y tres archivos de Android Auto fuera del repositorio mediante `TABRUTA_AA_TEST_DIR`. El producto no incluye estos archivos.
 - Se usan imágenes sintéticas de 800 × 480 a 2560 × 1600, ruido leve en negro, esquinas curvas, márgenes negociados y barras de navegación. Se comprueban los toques inversos, la ausencia de vídeo, los resultados incompatibles y la sustitución del renderizador.
-- Para comprobar la proyección real, con el coche parado compara dos conexiones al mismo móvil con el ajuste desactivado y activado. Revisa la primera imagen, las curvas de las esquinas y los botones de los extremos. Una escena incierta debe conservar su tamaño. Repite con **Charge to Connect** y en modo nocturno.
+- En las API 29 y 36 se simula un mapa que aparece pasados seis segundos, una superficie aún inaccesible a los veinte segundos y un decodificador que inicialmente devuelve `ERROR_SOURCE_NO_DATA`. Se verifica que el mapa quede visible durante la búsqueda, que el zoom tenga pasos intermedios y se pause al tocar, que el ajuste sea único y que la medición termine a los 30 segundos. Las pruebas incluyen cancelar con una copia de vídeo aún pendiente.
+- Para comprobar la proyección real, con el coche parado compara dos conexiones al mismo móvil con el ajuste desactivado y activado. Revisa las curvas de las esquinas y los botones de los extremos. Si el marco aparece después del mapa, comprueba que la transición se pause al tocar. Una escena incierta debe conservar su tamaño. Consulta **Ayuda → Diagnóstico y permisos → Bordes** y repite con **Charge to Connect** y en modo nocturno.
+- En una tablet con Android Auto, prueba **Conectar en esta tablet** con el servidor apagado. Comprueba si aparece el diagnóstico de servidor inactivo y si **Usar mi móvil** recupera la fuente anterior. Con el servidor activo, verifica que una sesión establezca vídeo y audio dentro de TabRuta. El servidor necesita iniciarse desde la aplicación de Google.
 
 No se ha verificado la salida del decodificador físico ni la autorización del servidor de Google en una Galaxy Tab real.
+
+### Reproducir la prueba de vídeo comprimido
+
+Con el proyecto Android preparado, JDK 21 y FFmpeg con libx264, puedes ejecutar la prueba desde la raíz del proyecto en Linux o macOS.
+
+```bash
+./gradlew :app:bundleDebugClassesToRuntimeJar
+clases=app/build/intermediates/runtime_app_classes_jar/debug/bundleDebugClassesToRuntimeJar/classes.jar
+cache=${GRADLE_USER_HOME:-"$HOME/.gradle"}/caches/modules-2/files-2.1
+stdlib=$(find "$cache/org.jetbrains.kotlin/kotlin-stdlib/2.4.20" -name 'kotlin-stdlib-2.4.20.jar' -print -quit)
+java -cp "$clases:$stdlib" scripts/ProbarBordes.java
+```
+
+El programa genera 440 pares de fotogramas sintéticos con fondos claros y oscuros, curvas, barras negras y franjas de color en movimiento. Los codifica en H.264 4:2:0 y pasa los píxeles decodificados al detector de TabRuta. Hay 360 casos sin márgenes adicionales en 800 × 480, 1280 × 720 y 1920 × 1080. Los otros 80 simulan la zona 16:10 del panel dentro de un vídeo 16:9. Comprueba las posiciones táctiles sobre 2560 × 1600 y rechaza cualquier ajuste que recorte contenido o invente un marco. Acepta conservar un píxel si la compresión dificulta distinguir el límite.
 
 ## Arranque con fondo negro en la versión 1.1.5
 
@@ -101,7 +121,7 @@ alimentación auxiliar del adaptador. Algunos vehículos cortan la salida con re
 La APK 1.1.2 exigía Android 11 (API 30). La 1.1.3 admite Android 10 (API 29)
 y conserva el identificador de aplicación y la firma de las versiones anteriores.
 Si aparece un error al analizar el paquete en una S5e con Android 10, abre
-`TabRuta-1.1.6.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.6).
+`TabRuta-1.1.7.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.7).
 Falta validar la conexión inalámbrica, el sonido y la proyección en una S5e física.
 
 | Comprobación | Resultado |
@@ -136,14 +156,14 @@ componente se carga después del servicio de conexión en el arranque comprobado
 | APK de distribución | Firma v3 comprobada con `apksigner`. Las 10 bibliotecas ARM64 y el paquete superaron las comprobaciones de alineación para páginas de 16 KB. |
 | Emulador de Android 15, versión anterior | En la versión 1.1.0 se actualizó la 1.0.0 de depuración x86_64. Se verificaron el inicio, el diálogo de ubicación, la búsqueda de teléfonos y el acceso a Ayuda a 1280 × 800. |
 | Inhouse Services Updater | El verificador confirmó los 26 archivos de la revisión fijada. Pasaron 28 pruebas de JavaScript y 39 de Python del repositorio original. Se probó la interfaz extraída de la APK en Chromium con catálogos y puente nativo simulados. |
-| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.6) sin desinstalar la anterior. |
+| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.7) sin desinstalar la anterior. |
 | Empaquetado y publicación simulada | 13 pruebas superadas con Python y Git local. |
 | Interfaz web | 9 anchos de pantalla probados en Chromium, con navegación por teclado y comprobaciones en modo oscuro. |
 | Galaxy Tab S8 y teléfono | Falta comprobar la proyección, el sonido y las llamadas con ambos dispositivos físicos. |
 
 La huella SHA-256 del certificado de firma de esta distribución es
 `19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2`.
-Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.6.apk`.
+Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.7.apk`.
 La huella del archivo, que cambia con cada compilación, figura en la web
 de descarga y en `SHA256SUMS.txt`.
 

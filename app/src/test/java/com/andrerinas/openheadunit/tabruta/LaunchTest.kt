@@ -97,7 +97,7 @@ class LaunchTest {
         assertEquals(Destination.EXECUTION, home.destination)
         assertTrue(home.label("Elegir otro móvil").isShown)
         assertFalse(TabletExecution.local(s))
-        home.press("Ejecución nativa")
+        home.press("Proyección local")
         assertTrue(TabletExecution.local(s))
         assertTrue(home.label("Abrir Google Play").isShown)
         assertTrue(home.label("Importar paquete").isShown)
@@ -115,7 +115,7 @@ class LaunchTest {
         assertEquals(Destination.EXECUTION, home.destination)
         assertFalse(App.provide(owner).commManager.isBusy)
         home.press("Energía")
-        assertTrue(home.label("Ejecución nativa").isShown)
+        assertTrue(home.label("Proyección local").isShown)
         home.press("Ayuda")
         assertTrue(home.label("Actualizaciones").isShown)
         assertTrue(home.all().none { it is TextView && it.text == "Vincular por Bluetooth" })
@@ -134,7 +134,7 @@ class LaunchTest {
         s.useHeadUnitMicrophone = false
         TabletProfile.rememberRequests(owner, listOf(Manifest.permission.POST_NOTIFICATIONS))
         home.press("Ejecución")
-        home.press("Ejecución nativa")
+        home.press("Proyección local")
         assertTrue(home.label("Abrir ajustes de Android Auto").isShown)
         assertTrue(home.label("Descargar última versión").isShown)
         assertTrue(home.label("Importar paquete").isShown)
@@ -143,7 +143,7 @@ class LaunchTest {
         val action = shadowOf(owner).nextStartedActivity
         assertEquals(AndroidAutoPackage.NAME, action.`package`)
         assertEquals(AndroidAutoPackage.NAME + ".SETTINGS", action.action)
-        home.press("Iniciar Android Auto")
+        home.press("Conectar en esta tablet")
         assertEquals(Destination.CONNECT, home.destination)
         assertTrue(TabletExecution.connecting)
         assertTrue(home.label("Iniciando Android Auto…").isShown)
@@ -152,7 +152,34 @@ class LaunchTest {
         home.press("Cancelar")
         assertFalse(TabletExecution.admit(owner, command))
         assertFalse(TabletExecution.connecting)
-        assertTrue(home.label("Iniciar Android Auto").isShown)
+        assertTrue(home.label("Conectar en esta tablet").isShown)
+    }
+
+    @Test @Config(sdk = [29, 36])
+    fun noLocalServerOffersAOneTapReturnToThePhoneWithoutOpeningGoogle() = withLauncher { owner, home, s ->
+        owner.androidAutoFixture()
+        TabletProfile.accept(owner, s)
+        s.useHeadUnitMicrophone = false
+        TabletProfile.rememberRequests(owner, listOf(Manifest.permission.POST_NOTIFICATIONS))
+        home.press("Ejecución")
+        home.press("Proyección local")
+        home.press("Conectar en esta tablet")
+        val cmd = requireNotNull(TabletExecution.command(owner))
+        assertTrue(TabletExecution.admit(owner, cmd))
+        TabletExecution.failRequest(requireNotNull(TabletExecution.activeRequest()), LocalProblem.SERVER_OFF)
+        settle()
+        assertTrue(home.label("El servidor de Google no está activo").isShown)
+        assertTrue(home.all().none { it is TextView && it.text == "Volver a intentar" })
+        assertNull(shadowOf(owner).nextStartedActivity)
+        if (android.os.Build.VERSION.SDK_INT == 29) home.preview("sin-servidor")
+        home.press("Ver opciones")
+        assertEquals(Destination.EXECUTION, home.destination)
+        assertTrue(home.label("Abrir ajustes de Android Auto").isShown)
+        home.press("Usar mi móvil")
+        assertEquals(Destination.CONNECT, home.destination)
+        assertFalse(TabletExecution.local(s))
+        assertTrue(home.label("Sin cables").isShown)
+        assertNull(TabletExecution.problem)
     }
 
     @Test fun anotherPhoneGoesThroughTheSamePermissionAndSafetyFlow() = withLauncher { _, home, s ->

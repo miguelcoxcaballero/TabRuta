@@ -70,7 +70,7 @@ class AndroidAutoInstallActivity : ComponentActivity() {
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
                     terminal = true
-                    Toast.makeText(context, "Android Auto instalado. Abre sus ajustes para iniciar el servidor.",
+                    Toast.makeText(context, "Android Auto instalado. En Proyección local puedes consultar cómo activar su servidor.",
                         Toast.LENGTH_LONG).show()
                     finish()
                 }

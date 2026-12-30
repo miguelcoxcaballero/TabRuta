@@ -194,6 +194,7 @@ class TabletController(
             home.onWireless = ::wireless
             home.onExecution = ::execution
             home.onLocal = ::localStart
+            home.onPhone = { changeSource(false, returnToConnection = true) }
             home.onAssist = { host.startActivity(Intent(ctx, PhoneAssistActivity::class.java)) }
             home.onSettings = { options?.screen() }
             home.onAudio = { options?.audio() }
@@ -320,7 +321,7 @@ class TabletController(
         dialog.setOnDismissListener { work.cancel() }
     }
 
-    private fun changeSource(native: Boolean, another: Boolean = false) {
+    private fun changeSource(native: Boolean, another: Boolean = false, returnToConnection: Boolean = false) {
         val home = screen ?: return
         val apply = {
             pending = null
@@ -331,7 +332,7 @@ class TabletController(
             phones = null
             panel = null
             TabletExecution.select(ctx, native, choosePhone = another)
-            execution()
+            if (returnToConnection) home.showConnection() else execution()
             refresh()
             if (another) {
                 host.viewLifecycleOwner.lifecycleScope.launch {

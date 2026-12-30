@@ -17,8 +17,8 @@ que tengas habilitadas. Conecta solo tu propio móvil y usa una red privada.
 | Administrador del dispositivo | Android ofrece este permiso solo si pulsas Apagar la pantalla al aparcar. La única política declarada es el bloqueo de pantalla. Puedes quitarla en Energía antes de desinstalar. |
 | Instalación de aplicaciones | El instalador de Android pide confirmación al actualizar TabRuta o importar Android Auto. Puedes retirar el permiso de instalar aplicaciones desconocidas en Ajustes. |
 
-En **Ejecución nativa** el receptor se conecta a Android Auto en la propia tablet
-por `127.0.0.1:5277`. Las aplicaciones de Google y sus permisos son independientes
+En **Proyección local** el receptor se conecta a Android Auto en la propia tablet
+por `127.0.0.1:5277` o `[::1]:5277`. Las aplicaciones de Google y sus permisos son independientes
 de TabRuta. Usa una red de confianza y detén el servidor de la unidad principal
 en los ajustes de Android Auto al terminar.
 
@@ -32,9 +32,12 @@ localmente el identificador y la firma de Google, envía las partes necesarias a
 sistema y elimina sus copias temporales. Conservas el original en Descargas.
 La aplicación no sube el archivo ni necesita permiso de gestión de todos los archivos.
 
-Si activas **Remove Android Auto’s black borders**, se analizan en memoria
-hasta cinco fotogramas iniciales de la superficie de proyección mientras carga.
-Se descartan después de la medición. No se guardan en disco ni se transmiten.
+Si activas **Remove Android Auto’s black borders**, TabRuta toma muestras de la
+superficie de vídeo a intervalos durante los primeros 30 segundos como máximo.
+Analiza los bordes en memoria y se detiene en cuanto confirma el marco.
+Descarta las imágenes tras la medición. No las guarda en disco ni las transmite.
+El diagnóstico muestra las dimensiones detectadas o el motivo por el que no se
+ajustó la imagen.
 
 La búsqueda de teléfonos se inicia desde Conexión o al elegir otro móvil en Ejecución.
 Con el receptor inalámbrico activo, la app recuerda el teléfono que ya llegó
