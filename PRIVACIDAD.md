@@ -13,11 +13,13 @@ que tengas habilitadas. Conecta solo tu propio móvil y usa una red privada.
 | Micrófono | Audio en directo hacia el móvil cuando solicita entrada de voz. Se puede desactivar en Audio y voz. |
 | Notificaciones y servicio en primer plano | Mantienen la conexión visible y permiten controlar la sesión y la reproducción. |
 | Audio y pantalla activa | Reproducción multimedia, gestión de foco de audio y pantalla encendida durante la proyección. |
+| Alimentación externa | Charge to Connect es opcional. Escucha los cambios de corriente con un aviso silencioso. Enciende la pantalla al recibir corriente y mantiene la CPU activa brevemente durante el cierre. |
+| Administrador del dispositivo | Android ofrece este permiso solo si pulsas Apagar la pantalla al aparcar. La única política declarada es el bloqueo de pantalla. Puedes quitarla en Energía antes de desinstalar. |
 | Instalación de aplicaciones | El instalador de Android confirma la actualización elegida. Puedes retirar el permiso de instalar aplicaciones desconocidas en Ajustes. |
 
 La búsqueda de teléfonos solo se inicia desde la pantalla de conexión.
 Con el receptor inalámbrico activo, la app recuerda el teléfono que ya llegó
-a proyectar y la red que funcionó. Al volver a la app o recuperarse las radios,
+a proyectar y la red que funcionó. Al volver a la app, recuperar las radios o recibir corriente con Charge to Connect activo,
 comprueba que ese teléfono sigue vinculado. El aviso de que hay una conexión
 Bluetooth por sí solo no autoriza a un dispositivo nuevo. Usa Pausar Wi-Fi
 para interrumpir la espera de la tablet.

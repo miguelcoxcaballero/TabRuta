@@ -23,6 +23,7 @@ internal enum class Destination(val label: String, val compactLabel: String, val
     CONNECT("Conexión", "Conexión", R.drawable.ruta_devices),
     DISPLAY("Pantalla", "Pantalla", R.drawable.ruta_tablet),
     AUDIO("Audio y voz", "Audio", R.drawable.ruta_volume_up),
+    POWER("Energía", "Carga", R.drawable.ruta_charge),
     HELP("Ayuda", "Ayuda", R.drawable.ruta_help),
 }
 
@@ -34,6 +35,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     var onSettings: () -> Unit = {}
     var onAudio: () -> Unit = {}
     var onHelp: () -> Unit = {}
+    var onPower: () -> Unit = {}
     var onAbout: () -> Unit = {}
     var onExit: () -> Unit = {}
     var onCancel: () -> Unit = {}
@@ -48,6 +50,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     internal var showingWireless = false
         private set
     private var state = Status.READY
+    private var parked = false
     private val navigation = mutableMapOf<Destination, (Boolean) -> Unit>()
     private val panel = FrameLayout(context)
     private val heading = ui.label("Conecta tu teléfono", if (ui.compact) 26 else 34, title = true).apply {
@@ -65,7 +68,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val primary = ui.Action(R.drawable.ruta_usb, "Por USB", "Usa un cable USB-C de datos.") {
-        when (state) {
+        if (parked) onPower() else when (state) {
             Status.ACTIVE_SESSION -> onProject()
             Status.CONNECTING, Status.SEARCHING, Status.RECONNECTING -> onCancel()
             else -> onUsb()
@@ -193,6 +196,7 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
             Destination.CONNECT -> showConnection()
             Destination.DISPLAY -> onSettings()
             Destination.AUDIO -> onAudio()
+            Destination.POWER -> onPower()
             Destination.HELP -> onHelp()
         }
     }
@@ -253,18 +257,37 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     }
 
     fun update(decision: HomePrimaryPolicy.Decision, found: Boolean, s: Settings) {
+        parked = ChargeToConnect.blocked(context)
+        if (parked) {
+            val locked = ChargeToConnect.phase.value == ChargePhase.UNLOCK
+            heading.text = if (locked) "Desbloquea la tablet" else "Esperando corriente"
+            caption.text = when {
+                locked -> "Desbloquea la tablet para continuar."
+                WirelessSession.hasReturnTarget(context) -> "Al encender el coche, TabRuta volverá a buscar tu móvil."
+                else -> "Conecta el cargador para iniciar Android Auto."
+            }
+            progress.visibility = GONE
+            art.visibility = VISIBLE
+            divider.visibility = GONE
+            secondary.view.visibility = GONE
+            stop.visibility = GONE
+            primary.set(R.drawable.ruta_charge, "Charge to Connect", "Abre Energía para usar la tablet sin corriente.")
+            return
+        }
         state = decision.status
         val live = state == Status.ACTIVE_SESSION
         val busy = state in setOf(Status.CONNECTING, Status.RECONNECTING, Status.SEARCHING)
         val wireless = s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.NATIVE
         val medium = if (decision.primary == HomePrimaryPolicy.Connection.USB) "USB" else "Wi-Fi"
         heading.text = when {
+            ChargeToConnect.phase.value == ChargePhase.GRACE -> "Se ha cortado la corriente"
             live -> "Teléfono conectado"
             busy -> "Conectando…"
             found -> "Teléfono detectado"
             else -> "Conecta tu teléfono"
         }
         caption.text = when {
+            ChargeToConnect.phase.value == ChargePhase.GRACE -> "En 5 segundos se cerrará Android Auto. Puedes cancelarlo en Energía."
             live -> "Android Auto por $medium · ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
             busy -> decision.stage?.let { context.getString(it.label) } ?: "Acepta la conexión en el teléfono."
             found -> "Selecciona Por USB y concede acceso en los dos dispositivos."

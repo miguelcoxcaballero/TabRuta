@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -96,6 +97,16 @@
         <activity android:name=".main.AutomationActivity" android:exported="false" android:theme="@style/AppTheme.Translucent" />
         <activity android:name=".connection.self.PermissionTrampolineActivity" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service android:name=".tabruta.ChargeService" android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <receiver android:name=".app.ScreenOffAdminReceiver" android:exported="true"
+            android:label="@string/ruta_screen_lock" android:description="@string/ruta_screen_lock_info"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/screen_off_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".aap.AapService" android:exported="false"
             android:foregroundServiceType="connectedDevice|mediaPlayback|microphone">
             <intent-filter>

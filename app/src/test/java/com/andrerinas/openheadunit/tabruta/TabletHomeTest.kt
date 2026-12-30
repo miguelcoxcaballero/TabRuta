@@ -203,6 +203,10 @@ class TabletHomeTest {
             val location = IntArray(2)
             exit.getLocationInWindow(location)
             assertTrue("Exit should fit at 320 dp", location[0] + exit.width <= 640 && exit.width >= owner.px(48))
+            val power = home.button("Carga")
+            power.getLocationInWindow(location)
+            assertTrue("Power tab must remain reachable", power.width >= owner.px(48) &&
+                location[0] >= 0 && location[0] + power.width <= 640 && location[1] + power.height <= 1280)
             val usb = home.button("Por USB")
             val wifi = home.button("Sin cables")
             assertTrue(usb.width > 0 && usb.bottom <= wifi.top && wifi.width > 0)

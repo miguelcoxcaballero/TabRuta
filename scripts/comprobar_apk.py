@@ -20,6 +20,26 @@ def tool(*args):
     return subprocess.check_output(args, encoding="utf-8", stderr=subprocess.STDOUT)
 
 
+def check_charge(apk, components):
+    monitor = [c for c in components if '"com.andrerinas.openheadunit.tabruta.ChargeService"' in c]
+    require(len(monitor) == 1 and re.search(r"android:exported[^\n]*\)0x0\s", monitor[0]) and
+            re.search(r"android:foregroundServiceType[^\n]*\)0x10\s", monitor[0]),
+            "El receptor de corriente debe ser privado y usar solo connectedDevice")
+    admin = [c for c in components if '"com.andrerinas.openheadunit.app.ScreenOffAdminReceiver"' in c]
+    require(len(admin) == 1 and '"android.permission.BIND_DEVICE_ADMIN"' in admin[0] and
+            '"android.app.device_admin"' in admin[0], "Falta la protección del receptor de bloqueo")
+    # The release optimizer shortens file paths. Follow the actual resource
+    # referenced by the receiver instead of assuming a debug APK layout.
+    ref = re.search(r'android:resource[^\n]*=@(0x[0-9a-fA-F]+)', admin[0])
+    require(ref, "El receptor de bloqueo no declara una política")
+    entry = re.search(r"resource " + ref.group(1) + r" xml/screen_off_admin\s+\(\) \(file\) (\S+)",
+                      tool("aapt2", "dump", "resources", str(apk)))
+    require(entry, "La política de bloqueo no está en el paquete")
+    policy = tool("aapt", "dump", "xmltree", str(apk), entry.group(1))
+    require(re.findall(r"^\s*E: ([\w-]+)", policy, re.MULTILINE) == ["device-admin", "uses-policies", "force-lock"],
+            "El administrador de TabRuta solo puede bloquear la pantalla")
+
+
 def check_so(name, data):
     # ELF64 little-endian for AArch64. Inspect each segment mapped by the loader.
     require(data[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<H", data, 18)[0] == 183,
@@ -45,7 +65,7 @@ def check(apk):
     tool("apksigner", "verify", "--min-sdk-version", "29", "--max-sdk-version", "29", str(apk))
     tool("zipalign", "-c", "-P", "16", "4", str(apk))
     info = tool("aapt", "dump", "badging", str(apk))
-    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='5' versionName='1.1.3'",
+    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='6' versionName='1.1.4'",
                   "sdkVersion:'29'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
                   "launchable-activity: name='com.andrerinas.openheadunit.main.MainActivity'",
                   "native-code: 'arm64-v8a'"]:
@@ -55,13 +75,14 @@ def check(apk):
     needed = {"RECORD_AUDIO", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
               "FOREGROUND_SERVICE_MICROPHONE", "INTERNET", "BLUETOOTH_CONNECT", "NEARBY_WIFI_DEVICES",
               "BLUETOOTH", "BLUETOOTH_ADMIN", "BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION",
-              "CHANGE_WIFI_STATE", "ACCESS_WIFI_STATE", "REQUEST_INSTALL_PACKAGES"}
+              "CHANGE_WIFI_STATE", "ACCESS_WIFI_STATE", "REQUEST_INSTALL_PACKAGES", "WAKE_LOCK", "TURN_SCREEN_ON"}
     require(needed <= permissions, f"Faltan permisos para la proyección {needed - permissions}")
     forbidden = {"SYSTEM_ALERT_WINDOW", "READ_CONTACTS", "RECEIVE_BOOT_COMPLETED", "ACCESS_BACKGROUND_LOCATION",
                  "INSTALL_PACKAGES", "MANAGE_EXTERNAL_STORAGE", "QUERY_ALL_PACKAGES", "CAMERA"}
     require(not permissions & forbidden, f"Revisa permisos ajenos a la proyección {permissions & forbidden}")
     manifest = tool("aapt", "dump", "xmltree", str(apk), "AndroidManifest.xml")
     components = re.split(r"^      E: ", manifest, flags=re.MULTILINE)
+    check_charge(apk, components)
     for name in ("UpdateActivity", "InstallActivity", "InstallReceiver", "UpdateFileProvider"):
         matches = [c for c in components if f'"com.inhouse.services.updater.{name}"' in c]
         require(len(matches) == 1 and re.search(r"android:exported[^\n]*\)0x0\s", matches[0]),
@@ -88,7 +109,7 @@ def check(apk):
         for entry in native:
             require(entry.startswith("lib/arm64-v8a/"), f"ABI inesperada en {entry}")
             check_so(entry, archive.read(entry))
-    print("TabRuta 1.1.3 · Android 10+ · ARM64 · distribución firmada")
+    print("TabRuta 1.1.4 · Android 10+ · ARM64 · distribución firmada")
     print(f"{len(native)} bibliotecas nativas. Segmentos y archivo alineados para 16 KB.")
     print(next(line for line in cert.splitlines() if "certificate SHA-256 digest" in line))
     print(hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name)

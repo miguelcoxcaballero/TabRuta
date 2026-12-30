@@ -1,0 +1,4 @@
+<resources>
+    <string name="ruta_screen_lock">TabRuta · Apagar la pantalla</string>
+    <string name="ruta_screen_lock_info">Solo permite bloquear la pantalla cuando el coche deja de dar corriente a la tablet.</string>
+</resources>

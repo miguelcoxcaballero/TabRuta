@@ -1,6 +1,7 @@
 package com.andrerinas.openheadunit.tabruta
 
 import android.Manifest
+import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
@@ -25,6 +26,7 @@ import com.andrerinas.openheadunit.connection.wifi.WifiLauncherMode
 import com.andrerinas.openheadunit.utils.HeadUnitScreenConfig
 import com.andrerinas.openheadunit.utils.ScreenOrientationPolicy
 import com.andrerinas.openheadunit.utils.Settings
+import com.andrerinas.openheadunit.utils.ScreenPower
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.radiobutton.MaterialRadioButton
@@ -100,6 +102,76 @@ internal class TabletOptions(
     private fun present(builder: MaterialAlertDialogBuilder) {
         dialog?.dismiss()
         dialog = builder.create().apply { show() }
+    }
+
+    fun power() {
+        silence()
+        val body = ui.page("Energía")
+        val enabled = ChargeToConnect.enabled(ctx)
+        val grant = ScreenPower.hasLockGrant(ctx)
+        val status = when {
+            !enabled -> "Desactivado"
+            ChargeToConnect.phase.value == ChargePhase.GRACE -> "Se ha cortado la corriente · Entrando en reposo"
+            ChargeToConnect.phase.value == ChargePhase.UNLOCK -> "Desbloquea la tablet para continuar"
+            ChargeToConnect.phase.value == ChargePhase.PARKED -> "En reposo · Esperando corriente"
+            ChargeToConnect.phase.value == ChargePhase.POWERED -> "Corriente conectada"
+            else -> "Comprobando la corriente…"
+        }
+        val card = ui.vertical().apply {
+            background = ui.rounded(if (enabled) ui.selected else ui.item, 24)
+            setPadding(ui.dp(22), ui.dp(8), ui.dp(22), ui.dp(16))
+            toggle("Charge to Connect", enabled) { on ->
+                ChargeToConnect.setEnabled(ctx, on)
+                power()
+            }
+            addView(ui.label(status, 15, if (enabled) ui.onSelected else ui.secondary, 500))
+        }
+        body.addView(card, ui.lp())
+        body.addView(ui.section("Al encender el coche"))
+        when {
+            WirelessSession.hasReturnTarget(ctx) -> body.addView(ui.note(
+                "Se encenderá la pantalla y TabRuta intentará conectar el último móvil por Bluetooth y Wi-Fi."))
+            ChargeToConnect.blocked(ctx) -> body.addView(ui.note(
+                "Cuando vuelva la corriente, completa una primera conexión en Sin cables para que se recuerde el móvil."))
+            else -> body.addView(ui.Action(R.drawable.ruta_bluetooth, "Configurar Sin cables",
+                "Conecta el móvil una vez hasta ver Android Auto. TabRuta lo recordará para los próximos viajes.",
+                bluetooth).view, ui.lp())
+        }
+        body.addView(ui.section("Al quitar el contacto"))
+        body.addView(ui.note("Tras 5 segundos sin corriente se cierran Android Auto y el audio. TabRuta deja de buscar el móvil hasta que vuelva la corriente."))
+        val lock = ui.Action(R.drawable.ruta_power_settings_new,
+            if (grant) "Quitar permiso de bloqueo" else "Apagar la pantalla al aparcar",
+            if (grant) "Bloqueo automático permitido. Si tienes PIN, Android lo pedirá al volver."
+            else "Permite que TabRuta bloquee la tablet. Sin permiso se usará el tiempo de espera de Android.",
+            ::screenPermission)
+        body.addView(lock.view, ui.lp())
+        body.breakLine()
+        body.addView(ui.note("Usa una toma que se apague con el contacto. Deja TabRuta abierta al aparcar. Si pulsas Salir o reinicias la tablet, ábrela de nuevo."))
+        home.showSection(Destination.POWER, body)
+    }
+
+    private fun screenPermission() {
+        val admin = ScreenPower.adminComponent(ctx)
+        if (ScreenPower.hasLockGrant(ctx)) {
+            present(MaterialAlertDialogBuilder(ctx).setTitle("¿Quitar el permiso de bloqueo?")
+                .setMessage("La conexión seguirá apagándose al quitar el contacto. Android controlará el tiempo de espera de la pantalla.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Quitar permiso") { _, _ ->
+                    runCatching { ctx.getSystemService(DevicePolicyManager::class.java).removeActiveAdmin(admin) }
+                        .onFailure { Toast.makeText(ctx, "Quita el permiso en Administradores del dispositivo.", Toast.LENGTH_LONG).show() }
+                    home.postDelayed({ if (host.isAdded && home.destination == Destination.POWER) power() }, 500L)
+                })
+            return
+        }
+        val request = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "Solo para bloquear la pantalla cuando Charge to Connect detecte que se ha cortado la corriente. Si usas PIN, Android lo pedirá al volver.")
+        try {
+            host.startActivity(request)
+        } catch (_: RuntimeException) {
+            info("Bloqueo no disponible", "Android apagará la pantalla según el tiempo de espera de la tablet.")
+        }
     }
 
     fun screen() {
@@ -273,6 +345,9 @@ internal class TabletOptions(
             "Permisos inalámbricos · " + yes(near),
             "Ubicación activada · " + yes(OwnWifiAddress.enabled(ctx)),
             "Permiso de ubicación precisa · " + yes(OwnWifiAddress.precise(ctx)),
+            "Charge to Connect · " + yes(ChargeToConnect.enabled(ctx)),
+            "Corriente conectada · " + (ChargeToConnect.plugged(ctx)?.let { yes(it) } ?: "sin datos"),
+            "Permiso de bloqueo · " + yes(ScreenPower.hasLockGrant(ctx)),
             "Altavoz integrado · " + yes(audio.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }),
             "Permiso de micrófono · " + yes(mic),
             "Proyección conectada · " + yes(app.commManager.isConnected),

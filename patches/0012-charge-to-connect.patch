@@ -1,0 +1,484 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/utils/SystemUI.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/utils/SystemUI.kt
+@@ -1,5 +1,6 @@
+ package com.andrerinas.openheadunit.utils
+ 
++import com.andrerinas.openheadunit.tabruta.ChargeToConnect
+ import android.content.Context
+ import android.content.SharedPreferences
+ import android.content.res.Configuration
+@@ -59,8 +60,7 @@
+ 
+     /** Configures dialog windows without changing the projection's canvas or manual insets. */
+     fun applySystemBars(window: Window, mode: Settings.FullscreenMode) {
+-        // Always keep screen on for Headunit functionality
+-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++        ChargeToConnect.configureScreen(window)
+ 
+         // Handle Display Cutout (Notch) for Android P+
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
+@@ -1,5 +1,6 @@
+ package com.andrerinas.openheadunit.main
+ 
++import com.andrerinas.openheadunit.tabruta.ChargeToConnect
+ import android.Manifest
+ import android.animation.ObjectAnimator
+ import android.animation.PropertyValuesHolder
+@@ -69,6 +70,7 @@
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.flow.collectLatest
++import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+ import java.io.File
+@@ -198,6 +200,11 @@
+                     var notice: com.google.android.material.snackbar.Snackbar? = null
+                     try {
+                         while (true) {
++                            if (ChargeToConnect.phase.value.waiting) {
++                                notice?.dismiss()
++                                notice = null
++                                ChargeToConnect.phase.first { !it.waiting }
++                            }
+                             val state = com.andrerinas.openheadunit.connection.wifi.scan.WifiScanControl.state.value
+                             val adbRecovery = com.andrerinas.openheadunit.connection.wifi.scan.FytShizukuStarter.needsRecovery(this@MainActivity)
+                             if (adbRecovery || state == com.andrerinas.openheadunit.connection.wifi.scan.WifiScanControl.State.RECOVERY) {
+@@ -1356,6 +1363,7 @@
+     override fun onResume() {
+         super.onResume()
+         isForeground = true
++        ChargeToConnect.foreground(this)
+         ProjectionRaiseGate.noteOurScreenInFront()
+         userLeftDeliberately = false
+         SettingsActivity.onMainScreenResumed()
+@@ -1629,6 +1637,7 @@
+      * gate exists for.
+      */
+     private fun bringProjectionToFront() {
++        if (ChargeToConnect.blocked(this)) return
+         if (!ProjectionRaiseGate.allows(ProjectionCoverPolicy.Trigger.HOME_SCREEN, opensProjection = true)) return
+         val aapIntent = AapProjectionActivity.intent(this).apply {
+             putExtra(AapProjectionActivity.EXTRA_FOCUS, true)
+@@ -1650,6 +1659,10 @@
+     private val deferredServiceStart = Runnable { runDeferredServiceStart() }
+ 
+     private fun startPlainService() {
++        if (ChargeToConnect.enabled(this)) {
++            ChargeToConnect.startReceiver(this)
++            return
++        }
+         ContextCompat.startForegroundService(this, Intent(this, AapService::class.java))
+     }
+ 
+@@ -1716,6 +1729,7 @@
+     }
+ 
+     override fun onDestroy() {
++        ChargeToConnect.detach(this)
+         super.onDestroy()
+         if (isFinishing) ProjectionRaiseGate.noteGone("MainActivity")
+         window.decorView.removeCallbacks(deferredServiceStart)
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/HomeFragment.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/HomeFragment.kt
+@@ -1,5 +1,6 @@
+ package com.andrerinas.openheadunit.main
+ 
++import com.andrerinas.openheadunit.tabruta.ChargeToConnect
+ import com.andrerinas.openheadunit.utils.bluetooth.BluetoothPeerDiscovery
+ import android.content.Context
+ import android.content.Intent
+@@ -341,7 +342,7 @@
+                 countDownToAutoConnect(delaySec, autoConnectTarget(appSettings))
+             }
+ 
+-            if (!isAdded || commManager.isConnected) return@launch
++            if (!isAdded || commManager.isConnected || ChargeToConnect.blocked(requireContext())) return@launch
+             if (autoConnectCancelled) {
+                 AppLog.i("HomeFragment: auto-connect cancelled from the home screen countdown")
+                 return@launch
+@@ -1866,6 +1867,7 @@
+      */
+     private fun attemptSingleUsbAutoConnect(): Boolean {
+         val ctx = context ?: return false
++        if (ChargeToConnect.blocked(ctx)) return false
+         val appSettings = App.provide(ctx).settings
+         if (!appSettings.autoConnectSingleUsbDevice ||
+             !appSettings.hasAcceptedDisclaimer ||
+--- a/app/src/main/java/com/andrerinas/openheadunit/app/UsbAttachedActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/app/UsbAttachedActivity.kt
+@@ -1,5 +1,6 @@
+ package com.andrerinas.openheadunit.app
+ 
++import com.andrerinas.openheadunit.tabruta.ChargeToConnect
+ import android.app.Activity
+ import android.content.Context
+ import android.content.Intent
+@@ -89,6 +90,10 @@
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
++        if (ChargeToConnect.blocked(this)) {
++            finish()
++            return
++        }
+ 
+         AppLog.i("USB Intent: $intent")
+ 
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
+@@ -1,5 +1,6 @@
+ package com.andrerinas.openheadunit.aap
+ 
++import com.andrerinas.openheadunit.tabruta.ChargeToConnect
+ import android.content.BroadcastReceiver
+ import android.app.KeyguardManager
+ import android.content.Context
+@@ -1227,6 +1228,10 @@
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         live = java.lang.ref.WeakReference(this)
++        if (ChargeToConnect.blocked(this)) {
++            finish()
++            return
++        }
+         ReverseCameraHold.process.noteStart(SystemClock.elapsedRealtime())
+         applyShowOverLockScreen()
+         applyTurnScreenOn(intent)
+@@ -3313,6 +3318,14 @@
+         @Volatile private var exitActionCovered = false
+         @Volatile private var live: java.lang.ref.WeakReference<AapProjectionActivity>? = null
+ 
++        /** Only close the projection. Keep the tablet task available for the next drive. */
++        internal fun finishForCharge() {
++            live?.get()?.let { activity ->
++                ChargeToConnect.configureScreen(activity.window)
++                if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
++            }
++        }
++
+         /** An exit from outside the activity fires no onUserLeaveHint: mark the leave before it starts. Returns the old mark. */
+         private fun noteExitAction(): Long = exitActionAtMs.also { exitActionAtMs = SystemClock.elapsedRealtime() }
+ 
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
+@@ -1,5 +1,6 @@
+ package com.andrerinas.openheadunit.aap
+ 
++import com.andrerinas.openheadunit.tabruta.ChargeToConnect
+ import com.andrerinas.openheadunit.connection.wifi.scan.WifiScanControl
+ import com.andrerinas.openheadunit.connection.SettingsRestartRecovery
+ import com.andrerinas.openheadunit.phonecall.CallControl
+@@ -496,7 +497,7 @@
+      * flow observers that would otherwise update the already-dismissed notification.
+      */
+     private var isDestroying = false
+-    internal val isStopping: Boolean get() = isDestroying
++    internal val isStopping: Boolean get() = isDestroying || standbyStart
+     private var hasEverConnected = false
+ 
+     // Completed when the disconnect teardown has finished giving the network back. The exit path
+@@ -1342,8 +1343,19 @@
+         isDestroying = true
+         microphoneTypeClaimed = false
+         stopForeground(true)
++        clearReceiverNotifications()
++    }
++
++    private fun clearReceiverNotifications() {
+         runCatching {
+-            (getSystemService(NOTIFICATION_SERVICE) as? NotificationManager)?.cancelAll()
++            val manager = getSystemService(NotificationManager::class.java)
++            if (!ChargeToConnect.enabled(this)) manager.cancelAll()
++            else {
++                manager.cancel(1)
++                manager.cancel(BOOT_START_NOTIFICATION_ID)
++                manager.cancel(PROJECTION_LAUNCH_NOTIFICATION_ID)
++                mediaNotification.cancel()
++            }
+         }
+     }
+ 
+@@ -1429,10 +1441,17 @@
+         }
+     }
+ 
++    private var standbyStart = false
++
+     override fun onCreate() {
+         super.onCreate()
+         AppLog.i("AapService creating...")
++        // A media button or an old USB permission result can start a service
++        // after power was removed. Do not initialize any transports in that case.
++        standbyStart = ChargeToConnect.blocked(this)
+         instance = this
++        ChargeToConnect.receiverCreated()
++        if (standbyStart) return
+         UsbLauncherManager.boxPhoneLeftPlugged = false
+         callControl = CallControl(
+             this, serviceScope, App.provide(this).settings,
+@@ -1537,7 +1556,10 @@
+         if (applyBootLoopGuard()) {
+             AppLog.w("AapService: Wireless bring-up paused by the boot-loop guard. USB and the rest of the app are unaffected.")
+         } else if (appSettings.showsAndroidAuto()) {
+-            initWifiModeWithOptionalWait()
++            if (!ChargeToConnect.enabled(this) ||
++                com.andrerinas.openheadunit.tabruta.WirelessSession.canAutoStart(this)) {
++                initWifiModeWithOptionalWait()
++            }
+         } else {
+             AppLog.i("AapService: Android Auto disabled by projection platform; skipping AA wireless bring-up")
+         }
+@@ -3945,6 +3967,14 @@
+ 
+     @SuppressLint("WrongConstant")
+     override fun onDestroy() {
++        if (standbyStart) {
++            stopForeground(true)
++            serviceScope.cancel()
++            super.onDestroy()
++            instance = null
++            ChargeToConnect.receiverStopped(this)
++            return
++        }
+         carKeysManager.onLearnStateChanged = null
+         selfLauncherManager.onActiveChanged = null
+         if (Build.VERSION.SDK_INT >= 26) keyLearnTrack?.stop()
+@@ -4073,11 +4103,10 @@
+         try { selfLauncherManager.stop(wasConnected = commManager.isConnected) } catch (_: Exception) {}
+         try { serviceScope.cancel() } catch (_: Exception) {}
+         try { LogExporter.stopCapture() } catch (_: Exception) {}
+-        runCatching {
+-            (getSystemService(NOTIFICATION_SERVICE) as? NotificationManager)?.cancelAll()
+-        }
++        clearReceiverNotifications()
+         super.onDestroy()
+         instance = null
++        ChargeToConnect.receiverStopped(this)
+         if (killProcessOnDestroy) {
+             com.andrerinas.openheadunit.connection.bluetooth.xyauto.XyAutoMediaSession.beforeProcessExit()
+             AppLog.i("AapService: killProcessOnDestroy is true. Triggering System.exit(0).")
+@@ -4176,6 +4205,58 @@
+         ConnectByNameGate.Refusal.NOT_PAIRED -> getString(R.string.automation_connect_not_paired)
+     }
+ 
++    internal fun parkForCharge() {
++        if (isDestroying || standbyStart) return
++        userExitedAA = true
++        stopReceiver(parking = true)
++    }
++
++    private fun stopReceiver(parking: Boolean) {
++        destroyIsUserStop = true
++        stopForegroundForShutdown()
++        // Asked before the disconnect, and the latch made before it too. The teardown that
++        // gives the network back runs on serviceScope and suspends on the disconnect, and
++        // onDestroy cancels that scope: a stopSelf() taken here killed it at the await and left
++        // the group up for the next bring-up to meet as a busy create.
++        val teardownDone = if (
++            ServiceStopWaitPolicy.waitsForWirelessTeardown(
++                sessionConnected = commManager.isConnected || (parking && commManager.isBusy),
++                wirelessLauncherActive = wifiLauncherManager.isActive,
++            )
++        ) CompletableDeferred<Unit>() else null
++        exitTeardownDone = teardownDone
++        if (parking) {
++            // Also stop a USB or wireless handshake still in progress.
++            commManager.disconnect(sendByeBye = true, isUserExit = true, honorKillOnDisconnect = false)
++        } else if (commManager.isConnected) commManager.disconnect(sendByeBye = true)
++        // Collection uses queued Main dispatch. Bind the waiter to the state just
++        // published so an older queued terminal notification cannot finish this Stop.
++        exitTeardownState = commManager.connectionState.value as? CommManager.ConnectionState.Disconnected
++        selfLauncherManager.stop(wasConnected = false)
++        if (teardownDone == null) {
++            stopSelf()
++        } else {
++            serviceScope.launch {
++                val gaveItBack = withTimeoutOrNull(ServiceStopWaitPolicy.TEARDOWN_TIMEOUT_MS) {
++                    teardownDone.await()
++                } != null
++                if (!gaveItBack) {
++                    AppLog.w(
++                        "AapService: the wireless teardown did not finish in " +
++                            "${ServiceStopWaitPolicy.TEARDOWN_TIMEOUT_MS}ms, so the service stops " +
++                            "anyway. A network left up here is what the next bring-up meets as a " +
++                            "busy create."
++                    )
++                }
++                if (exitTeardownDone === teardownDone) {
++                    exitTeardownDone = null
++                    exitTeardownState = null
++                }
++                stopSelf()
++            }
++        }
++    }
++
+     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+         try {
+             startForegroundWithCurrentTypes()
+@@ -4193,52 +4274,20 @@
+ 
+         // Handle stop before re-posting the notification to avoid a flash
+         if (intent?.action == ACTION_STOP_SERVICE) {
+-            AppLog.i("Stop action received. Broadcasting finish request to activities.")
+-            destroyIsUserStop = true
++            if (ChargeToConnect.enabled(this)) ChargeToConnect.leave(this)
+             sendBroadcast(Intent("com.andrerinas.openheadunit.ACTION_FINISH_ACTIVITIES").apply {
+                 setPackage(packageName)
+             })
+-            stopForegroundForShutdown()
+-            // Asked before the disconnect, and the latch made before it too. The teardown that
+-            // gives the network back runs on serviceScope and suspends on the disconnect, and
+-            // onDestroy cancels that scope: a stopSelf() taken here killed it at the await and left
+-            // the group up for the next bring-up to meet as a busy create.
+-            val teardownDone = if (
+-                ServiceStopWaitPolicy.waitsForWirelessTeardown(
+-                    sessionConnected = commManager.isConnected,
+-                    wirelessLauncherActive = wifiLauncherManager.isActive,
+-                )
+-            ) CompletableDeferred<Unit>() else null
+-            exitTeardownDone = teardownDone
+-            if (commManager.isConnected) commManager.disconnect(sendByeBye = true)
+-            // Collection uses queued Main dispatch. Bind the waiter to the state just
+-            // published so an older queued terminal notification cannot finish this Stop.
+-            exitTeardownState = commManager.connectionState.value as? CommManager.ConnectionState.Disconnected
+-            selfLauncherManager.stop(wasConnected = false)
+-            if (teardownDone == null) {
+-                stopSelf()
+-            } else {
+-                serviceScope.launch {
+-                    val gaveItBack = withTimeoutOrNull(ServiceStopWaitPolicy.TEARDOWN_TIMEOUT_MS) {
+-                        teardownDone.await()
+-                    } != null
+-                    if (!gaveItBack) {
+-                        AppLog.w(
+-                            "AapService: the wireless teardown did not finish in " +
+-                                "${ServiceStopWaitPolicy.TEARDOWN_TIMEOUT_MS}ms, so the service stops " +
+-                                "anyway. A network left up here is what the next bring-up meets as a " +
+-                                "busy create."
+-                        )
+-                    }
+-                    if (exitTeardownDone === teardownDone) {
+-                        exitTeardownDone = null
+-                        exitTeardownState = null
+-                    }
+-                    stopSelf()
+-                }
+-            }
++            if (standbyStart) stopSelf() else if (!isDestroying) stopReceiver(parking = false)
+             return START_NOT_STICKY
+         }
++        if (standbyStart || ChargeToConnect.blocked(this)) {
++            if (standbyStart) stopSelf() else if (!isDestroying) parkForCharge()
++            return START_NOT_STICKY
++        }
++        // A normal start delivered during Stop still owes Android the base foreground
++        // promotion and the original start result. Leave its existing teardown alone.
++        if (isDestroying) return START_STICKY
+ 
+         // Route MEDIA_BUTTON intents to the active MediaSession.
+         if (shouldActivateMediaSession()) {
+@@ -4756,7 +4805,7 @@
+             .setSmallIcon(R.drawable.ic_stat_aa)
+             .setPriority(NotificationCompat.PRIORITY_LOW)
+             .setOngoing(true)
+-            .setContentTitle("Open Headunit")
++            .setContentTitle(getString(R.string.title))
+             .setContentText(contentText)
+             .setContentIntent(PendingIntent.getActivity(
+                 this, requestCode, notificationIntent,
+--- a/app/src/test/java/com/andrerinas/openheadunit/aap/MicrophoneForegroundClaimTest.kt
++++ b/app/src/test/java/com/andrerinas/openheadunit/aap/MicrophoneForegroundClaimTest.kt
+@@ -30,6 +30,13 @@
+ 
+ /** Exercises the actual Service decision, rather than preselecting a mocked claim result. */
+ class MicrophoneForegroundClaimTest {
++    private fun serviceWithDefaultPowerSettings(): AapService {
++        val service = mock<AapService>()
++        val prefs = mock<android.content.SharedPreferences>()
++        whenever(service.getSharedPreferences("tabruta", android.content.Context.MODE_PRIVATE)).thenReturn(prefs)
++        return service
++    }
++
+     @Test fun `service refresh preserves capture ownership but stop prevents late reclaim`() {
+         val sdk = Build.VERSION::class.java.getDeclaredField("SDK_INT").apply { isAccessible = true }
+         val oldSdk = sdk.getInt(null)
+@@ -66,7 +73,7 @@
+             val app = mock<App>()
+             App::class.java.getDeclaredField("component\$delegate").apply { isAccessible = true }
+                 .set(app, lazyOf(component))
+-            val service = mock<AapService>()
++            val service = serviceWithDefaultPowerSettings()
+             whenever(service.applicationContext).thenReturn(app)
+             whenever(service.getString(any())).thenReturn("Microphone test")
+             AapService::class.java.getDeclaredField("settings\$delegate").apply { isAccessible = true }
+@@ -203,8 +210,12 @@
+         assertShutdownStartPreservesStop(completeTeardown = false)
+     }
+ 
++    @Test fun `parking interrupts a handshake without closing the tablet or reclaiming audio`() {
++        assertShutdownStartPreservesStop(completeTeardown = true, parking = true)
++    }
++
+     @OptIn(ExperimentalCoroutinesApi::class)
+-    private fun assertShutdownStartPreservesStop(completeTeardown: Boolean) {
++    private fun assertShutdownStartPreservesStop(completeTeardown: Boolean, parking: Boolean = false) {
+         val sdk = Build.VERSION::class.java.getDeclaredField("SDK_INT").apply { isAccessible = true }
+         val oldSdk = sdk.getInt(null)
+         val unsafeClass = Class.forName("sun.misc.Unsafe")
+@@ -253,7 +264,7 @@
+                     val app = mock<App>()
+                     App::class.java.getDeclaredField("component\$delegate").apply { isAccessible = true }
+                         .set(app, lazyOf(component))
+-                    val service = mock<AapService>()
++                    val service = serviceWithDefaultPowerSettings()
+                     whenever(service.applicationContext).thenReturn(app)
+                     whenever(service.getString(any())).thenReturn("Shutdown foreground test")
+                     field("settings\$delegate").set(service, lazyOf(settings))
+@@ -266,20 +277,30 @@
+                     val terminal = CommManager.ConnectionState.Disconnected()
+                     val state = MutableStateFlow<CommManager.ConnectionState>(mock<CommManager.ConnectionState.TransportStarted>())
+                     whenever(commManager.connectionState).thenReturn(state)
+-                    var connected = true
++                    if (parking) state.value = CommManager.ConnectionState.Connecting
++                    var connected = !parking
+                     whenever(commManager.isConnected).thenAnswer { connected }
++                    whenever(commManager.isBusy).thenAnswer { connected || state.value === CommManager.ConnectionState.Connecting }
+                     doAnswer {
+                         connected = false
+                         state.value = terminal
+                         null
+-                    }.whenever(commManager).disconnect(sendByeBye = true)
++                    }.whenever(commManager).disconnect(sendByeBye = true, isUserExit = true, honorKillOnDisconnect = !parking)
+                     doCallRealMethod().whenever(service).onStartCommand(anyOrNull(), any(), any())
+                     fun claim() = promote.invoke(service) as Boolean
+                     assertTrue(claim())
+ 
+                     val command = mock<Intent>()
+-                    whenever(command.action).thenReturn(AapService.ACTION_STOP_SERVICE)
+-                    assertEquals(android.app.Service.START_NOT_STICKY, service.onStartCommand(command, 0, 1))
++                    if (parking) {
++                        doCallRealMethod().whenever(service).parkForCharge()
++                        service.parkForCharge()
++                        service.parkForCharge()
++                        verify(commManager, times(1)).disconnect(sendByeBye = true, isUserExit = true, honorKillOnDisconnect = false)
++                        verify(service, never()).sendBroadcast(any<Intent>())
++                    } else {
++                        whenever(command.action).thenReturn(AapService.ACTION_STOP_SERVICE)
++                        assertEquals(android.app.Service.START_NOT_STICKY, service.onStartCommand(command, 0, 1))
++                    }
+                     verify(service).stopForeground(true)
+                     scheduler.runCurrent()
+                     @Suppress("UNCHECKED_CAST")
+@@ -297,7 +318,7 @@
+                         assertSame(originalJob, scopeJob.children.single())
+                         assertTrue(originalJob.isActive)
+                         verify(service, never()).stopSelf()
+-                        verify(commManager).disconnect(sendByeBye = true)
++                        verify(commManager).disconnect(sendByeBye = true, isUserExit = true, honorKillOnDisconnect = !parking)
+                         verify(self).stop(wasConnected = false)
+                     }
+                     assertStopPending()

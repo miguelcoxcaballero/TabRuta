@@ -1,0 +1,300 @@
+package com.andrerinas.openheadunit.tabruta
+
+import android.app.KeyguardManager
+import android.app.Service
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.BatteryManager
+import android.os.Looper
+import com.andrerinas.openheadunit.App
+import com.andrerinas.openheadunit.aap.AapService
+import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeStrategy
+import com.andrerinas.openheadunit.utils.ScreenPower
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowPowerManager
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = App::class, shadows = [SignedApplicationShadow::class], sdk = [29, 35, 36])
+@LooperMode(LooperMode.Mode.PAUSED)
+class ChargeServiceTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val phase get() = ChargeToConnect.phase.value
+    private fun advance(ms: Long = 1L) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun launches() = shadowOf(app).allStartedServices
+        .count { it.component?.className == AapService::class.java.name }
+    private fun battery(cable: Int, status: Int = BatteryManager.BATTERY_STATUS_NOT_CHARGING) =
+        Intent(Intent.ACTION_BATTERY_CHANGED)
+            .putExtra(BatteryManager.EXTRA_PLUGGED, cable)
+            .putExtra(BatteryManager.EXTRA_STATUS, status)
+            .putExtra(BatteryManager.EXTRA_LEVEL, 100)
+    @Suppress("DEPRECATION")
+    private fun cable(on: Boolean) {
+        app.sendStickyBroadcast(battery(if (on) BatteryManager.BATTERY_PLUGGED_USB else 0))
+        app.sendBroadcast(Intent(if (on) Intent.ACTION_POWER_CONNECTED else Intent.ACTION_POWER_DISCONNECTED))
+        advance()
+    }
+
+    private fun monitor(plugged: Boolean = true, test: (ChargeService) -> Unit) {
+        cable(plugged)
+        ChargeToConnect.setEnabled(app, true)
+        val controller = Robolectric.buildService(ChargeService::class.java).create()
+        try {
+            val service = controller.get()
+            assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
+            advance()
+            assertNotNull(shadowOf(service).lastForegroundNotification)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE, service.foregroundServiceType)
+            test(service)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test fun physicalCableIncludesFullBatteryAndProtectionLimit() {
+        assertNull(ChargeToConnect.plugged(Intent(Intent.ACTION_BATTERY_CHANGED)))
+        assertNull(ChargeToConnect.plugged(battery(-1)))
+        assertEquals(false, ChargeToConnect.plugged(battery(0, BatteryManager.BATTERY_STATUS_FULL)))
+        for (cable in listOf(1, 2, 4, 8, 3)) {
+            assertEquals(true, ChargeToConnect.plugged(battery(cable)))
+            assertEquals(true, ChargeToConnect.plugged(battery(cable, BatteryManager.BATTERY_STATUS_FULL)))
+        }
+    }
+
+    @Test fun defaultOffDoesNotLaunchOrKeepScreenOff() {
+        cable(false)
+        assertFalse(ChargeToConnect.enabled(app))
+        assertFalse(ChargeToConnect.blocked(app))
+        val control = Robolectric.buildService(ChargeService::class.java).create()
+        try {
+            assertEquals(Service.START_NOT_STICKY, control.get().onStartCommand(null, 0, 1))
+            assertTrue(shadowOf(control.get()).isStoppedBySelf)
+            assertNull(shadowOf(control.get()).lastForegroundNotification)
+            assertNull(ChargeService.active)
+        } finally { control.destroy() }
+    }
+
+    @Test fun duplicatesAndStarterDropDoNotRestartTheReceiver() = monitor {
+        assertEquals(ChargePhase.POWERED, phase)
+        assertEquals(1, launches())
+        cable(false)
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(lock.isHeld)
+        advance(3_900)
+        cable(false)
+        assertSame(lock, ShadowPowerManager.getLatestWakeLock())
+        cable(true)
+        assertFalse(lock.isHeld)
+        advance(6_000)
+        assertEquals(ChargePhase.POWERED, phase)
+        assertEquals(1, launches())
+    }
+
+    @Test fun parkedStateCancelsObserversReleasesCpuAndKeepsProvenPhone() = monitor {
+        val s = App.provide(app).settings
+        val mac = "AA:22:23:24:25:26"
+        TabletProfile.accept(app, s)
+        TabletProfile.select(s, Link.WIRELESS)
+        s.nativeOnlyListedPhones = true
+        s.nativePhonesList = listOf(mac)
+        app.getSharedPreferences("tabruta", Context.MODE_PRIVATE).edit()
+            .putString("phone-choice", mac).putString("successful-phone", mac)
+            .putInt("successful-route", NativeStrategy.HOTSPOT.id).apply()
+        assertTrue(WirelessSession.hasReturnTarget(app))
+        assertEquals(NativeStrategy.WIFI_DIRECT, s.nativeApStrategy)
+        ChargeToConnect.receiverCreated()
+        cable(false)
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        advance(3_800)
+        cable(false)
+        advance(1_300)
+        assertEquals(ChargePhase.PARKED, phase)
+        assertFalse(lock.isHeld)
+        assertTrue(ChargeToConnect.blocked(app))
+        assertTrue(ChargeToConnect.parkedBefore(app))
+        assertEquals(LinkStep.IDLE, WirelessSession.state.value.step)
+        assertTrue(WirelessSession.hasReturnTarget(app))
+        val count = launches()
+        WirelessSession.start(app, PhoneItem(mac, "Galaxy", true))
+        ChargeToConnect.startReceiver(app)
+        cable(false)
+        advance(60_000)
+        assertEquals(count, launches())
+        assertEquals(LinkStep.IDLE, WirelessSession.state.value.step)
+        assertSame(lock, ShadowPowerManager.getLatestWakeLock())
+        cable(true)
+        cable(true)
+        assertEquals(count + 1, launches())
+        assertEquals(NativeStrategy.HOTSPOT, s.nativeApStrategy)
+        assertEquals(ChargePhase.POWERED, phase)
+        assertFalse(ChargeToConnect.blocked(app))
+        assertFalse(ChargeToConnect.parkedBefore(app))
+        val wake = ShadowPowerManager.getLatestWakeLock()
+        assertNotSame(lock, wake)
+        advance(3_000)
+        assertFalse(wake.isHeld)
+        TabletProfile.select(s, Link.USB)
+        assertFalse(WirelessSession.hasReturnTarget(app))
+    }
+
+    @Test fun aPinDoesNotLaunchTheReceiverBeforeUnlock() = monitor(false) {
+        advance(5_100)
+        val keyguard = shadowOf(app.getSystemService(KeyguardManager::class.java))
+        keyguard.setIsDeviceSecure(true)
+        keyguard.setIsDeviceLocked(true)
+        cable(true)
+        assertEquals(ChargePhase.UNLOCK, phase)
+        assertTrue(ChargeToConnect.blocked(app))
+        assertEquals(0, launches())
+        keyguard.setIsDeviceLocked(false)
+        app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+        advance()
+        assertEquals(ChargePhase.POWERED, phase)
+        assertEquals(1, launches())
+    }
+
+    @Test fun disablingDuringGraceDisarmsPendingShutdownAndStopsListening() = monitor {
+        cable(false)
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        ChargeToConnect.setEnabled(app, false)
+        assertFalse(lock.isHeld)
+        cable(false)
+        advance(8_000)
+        assertFalse(ChargeToConnect.enabled(app))
+        assertEquals(ChargePhase.OFF, phase)
+        assertFalse(ChargeToConnect.blocked(app))
+        assertNull(ChargeService.active)
+        assertEquals(1, launches())
+    }
+
+    @Test fun lateUsbRequestCannotReviveProjectionWhileParkedAndPowerWaitsForItsTeardown() = monitor(false) {
+        advance(5_100)
+        val control = Robolectric.buildService(AapService::class.java).create()
+        try {
+            val engine = control.get()
+            assertFalse(engine.wifiLauncherManager.isActive)
+            val usb = Intent(app, AapService::class.java).setAction(AapService.ACTION_CHECK_USB)
+            assertEquals(Service.START_NOT_STICKY, engine.onStartCommand(usb, 0, 3))
+            assertTrue(shadowOf(engine).isStoppedBySelf)
+            assertFalse(engine.wifiLauncherManager.isActive)
+            cable(true)
+            cable(true)
+            assertEquals(0, launches())
+        } finally {
+            control.destroy()
+        }
+        advance()
+        assertNull(AapService.instance)
+        assertEquals(1, launches())
+        assertEquals(ChargePhase.POWERED, phase)
+    }
+
+    @Test fun aSecondUnplugDuringTeardownCancelsTheReturn() = monitor(false) {
+        advance(5_100)
+        val control = Robolectric.buildService(AapService::class.java).create()
+        try {
+            cable(true)
+            cable(false)
+            advance(5_100)
+        } finally {
+            control.destroy()
+        }
+        advance()
+        assertEquals(ChargePhase.PARKED, phase)
+        assertEquals(0, launches())
+    }
+
+    @Suppress("DEPRECATION")
+    @Test @Config(sdk = [29, 31, 36])
+    fun onlyTheSuccessfulStillBondedPhoneCanBeResumedAfterParking() = monitor {
+        val settings = App.provide(app).settings
+        val mac = "7A:03:22:11:AC:04"
+        val other = "72:02:62:22:AC:09"
+        TabletProfile.accept(app, settings)
+        TabletProfile.select(settings, Link.WIRELESS)
+        settings.nativeOnlyListedPhones = true
+        settings.nativePhonesList = listOf(mac)
+        val prefs = app.getSharedPreferences("tabruta", Context.MODE_PRIVATE)
+        prefs.edit().putString("phone-choice", mac).apply()
+        shadowOf(app).grantPermissions(*TabletProfile.requiredRadioPermissions(android.os.Build.VERSION.SDK_INT).toTypedArray())
+        val radio = shadowOf(requireNotNull(app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter))
+        radio.setEnabled(true)
+        val wifi = app.getSystemService(android.net.wifi.WifiManager::class.java)
+        wifi.setWifiEnabled(true)
+        shadowOf(app.getSystemService(android.location.LocationManager::class.java)).setLocationEnabled(true)
+        val phone = org.robolectric.shadows.ShadowBluetoothDevice.newInstance(mac)
+        shadowOf(phone).apply {
+            setName("Galaxy S24 Ultra")
+            setBondState(android.bluetooth.BluetoothDevice.BOND_BONDED)
+        }
+        radio.setBondedDevices(setOf(phone))
+        // Use the real Android Service context without starting hardware transports in the JVM.
+        val engine = Robolectric.buildService(AapService::class.java).get()
+        assertFalse(WirelessSession.canAutoStart(engine))
+        prefs.edit().putString("successful-phone", mac).apply()
+        assertTrue(WirelessSession.canAutoStart(engine))
+        cable(false)
+        advance(5_100)
+        assertFalse(WirelessSession.canAutoStart(engine))
+        cable(true)
+        assertTrue(WirelessSession.canAutoStart(engine))
+        radio.setBondedDevices(emptySet())
+        assertFalse(WirelessSession.canAutoStart(engine))
+        radio.setBondedDevices(setOf(phone))
+        settings.nativePhonesList = listOf(other)
+        assertFalse(WirelessSession.canAutoStart(engine))
+        settings.nativePhonesList = listOf(mac)
+        wifi.setWifiEnabled(false)
+        assertFalse(WirelessSession.canAutoStart(engine))
+        wifi.setWifiEnabled(true)
+        TabletProfile.select(settings, Link.USB)
+        assertFalse(WirelessSession.canAutoStart(engine))
+    }
+
+    @Test fun missingServiceCallbackDoesNotBlockTheNextDrive() = monitor {
+        assertEquals(1, launches())
+        ChargeToConnect.startReceiver(app)
+        assertEquals(1, launches())
+        cable(false)
+        advance(ChargePhase.GRACE_MS + 100)
+        cable(true)
+        cable(true)
+        assertEquals(2, launches())
+    }
+
+    @Test fun adminIsOptionalAndRemovingItIsRespected() {
+        val admin = ScreenPower.adminComponent(app)
+        val policy = app.getSystemService(DevicePolicyManager::class.java)
+        assertFalse(ScreenPower.hasLockGrant(app))
+        assertFalse(ScreenPower.turnOff(app))
+        shadowOf(policy).setActiveAdmin(admin)
+        assertTrue(ScreenPower.hasLockGrant(app))
+        policy.removeActiveAdmin(admin)
+        assertFalse(ScreenPower.turnOff(app))
+    }
+
+    @Test fun listenerRestartsOnBatteryWithoutAnotherGraceOrLock() {
+        monitor(false) {
+            advance(5_100)
+            assertTrue(ChargeToConnect.blocked(app))
+        }
+        assertEquals(ChargePhase.OFF, phase)
+        assertTrue(ChargeToConnect.blocked(app))
+        val before = ShadowPowerManager.getLatestWakeLock()
+        monitor(false) {
+            assertEquals(ChargePhase.PARKED, phase)
+            assertSame(before, ShadowPowerManager.getLatestWakeLock())
+            assertEquals(0, launches())
+        }
+    }
+}

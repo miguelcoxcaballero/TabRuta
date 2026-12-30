@@ -30,7 +30,7 @@ internal class TabletUpdates(
     private var retries = 0
     private val check = object : Runnable {
         override fun run() {
-            if (!resumed || !idle || activity.isFinishing || activity.isDestroyed ||
+            if (!resumed || !idle || activity.isFinishing || activity.isDestroyed || ChargeToConnect.blocked(activity) ||
                 App.provide(activity).commManager.isBusy || WirelessSession.state.value.step != LinkStep.IDLE) return
 
             // Both the service and a cold WebView initialize on the main thread. Let

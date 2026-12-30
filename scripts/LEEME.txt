@@ -1,7 +1,7 @@
-TabRuta 1.1.3 para tablets Samsung Galaxy
+TabRuta 1.1.4 para tablets Samsung Galaxy
 =========================================
 
-Para probar en la tablet basta con TabRuta-1.1.3.apk. Elige Por USB y usa
+Para probar en la tablet basta con TabRuta-1.1.4.apk. Elige Por USB y usa
 un cable USB-C de datos con la tablet como host. El teléfono debe tener
 Android Auto y estar desbloqueado. Para Sin cables, activa primero Bluetooth
 y Wi-Fi en los dos equipos. Pulsa Sin cables y elige tu móvil. Solo para
@@ -14,17 +14,24 @@ Si ya tienes TabRuta, elige Actualizar. No hace falta desinstalar.
 Pantalla ofrece 1080p y 720p a 60 fps, sujetos a la negociación. Activa
 Mostrar FPS para ver las cifras de entrada y salida durante la proyección.
 
+Charge to Connect se activa en Energía. Completa una primera conexión
+por Sin cables. Usa una toma que se apague al quitar el contacto y deja
+TabRuta abierta. Tras 5 segundos sin corriente, se cierra la sesión. Pulsa
+Apagar la pantalla al aparcar para permitir el bloqueo automático. Sin ese
+permiso se usa el tiempo de espera de Android. Si la tablet tiene PIN,
+desbloquéala al volver. Tras reiniciar o pulsar Salir, abre TabRuta otra vez.
+
 Las Galaxy Tab S5e Wi-Fi y LTE requieren Android 10 o posterior.
 La S5e y la S6 Lite arrancan con el perfil de 720p. Se necesita Android
 de 64 bits. Si tenías el error de análisis del paquete en Android 10, abre
-TabRuta-1.1.3.apk. La versión 1.1.2 requería Android 11. Para el enlace automático,
+TabRuta-1.1.4.apk. La versión 1.1.2 requería Android 11. Para el enlace automático,
 completa una proyección y deja el receptor activo. La indicación de llamadas
 de Android no acredita que el móvil esté proyectando.
 
 La proyección completa queda pendiente de prueba con tu tablet y tu móvil.
 Los códecs, asistentes, llamadas y aplicaciones dependen de los equipos.
 La guía, los ajustes de privacidad, las pruebas y las licencias se encuentran
-en TabRuta-fuentes-1.1.3.zip. SHA256SUMS.txt permite comprobar los archivos.
+en TabRuta-fuentes-1.1.4.zip. SHA256SUMS.txt permite comprobar los archivos.
 
 PUBLICAR EN LA CUENTA miguelcoxcaballero
 
@@ -56,7 +63,7 @@ direcciones confirmadas. La activación de Pages puede tardar varios minutos.
 
 El script crea el repositorio público miguelcoxcaballero/TabRuta si no existe,
 sube la rama main y publica la APK, las fuentes y las huellas en la versión
-v1.1.3. Sirve docs desde main en GitHub Pages. Admite un repositorio vacío,
+v1.1.4. Sirve docs desde main en GitHub Pages. Admite un repositorio vacío,
 la revisión anterior exacta o la misma entrega, con o sin el catálogo A
 correspondiente. No hace un push forzado. Si el destino
 ya contiene otro proyecto, se detiene. Puedes repetir el comando tras una

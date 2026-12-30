@@ -49,7 +49,7 @@ internal object WirelessSession {
     fun start(context: Context, phone: PhoneItem, assisted: Boolean = false) {
         val ctx = context.applicationContext
         val app = App.provide(ctx)
-        if (!phone.bonded || app.commManager.isBusy || isJoining()) return
+        if (ChargeToConnect.blocked(ctx) || !phone.bonded || app.commManager.isBusy || isJoining()) return
         if (running?.phone?.address.equals(phone.address, true) && running?.assisted == assisted) return
         close()
         val s = app.settings
@@ -92,6 +92,34 @@ internal object WirelessSession {
         running = null
         current.value = LinkState()
     }
+
+    /** The next power cycle can reuse the proven route even after a short stop. */
+    fun park() {
+        close()
+        lastReturn = -1L
+    }
+
+    fun hasReturnTarget(ctx: Context): Boolean {
+        val s = App.provide(ctx).settings
+        val working = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(WORKING_PHONE, null)
+        return !working.isNullOrBlank() && s.hasAcceptedDisclaimer && s.showsWifi() &&
+            s.wifiConnectionMode == WifiLauncherMode.NATIVE && s.nativeOnlyListedPhones &&
+            working.equals(preferred(ctx), true) && working.equals(s.nativePhonesList.singleOrNull(), true)
+    }
+
+    /** A cut during fallback must not replace the route of the last real projection. */
+    fun restoreForPower(ctx: Context) {
+        if (running != null || !hasReturnTarget(ctx)) return
+        val app = App.provide(ctx)
+        if (app.commManager.isBusy) return
+        val id = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(WORKING_ROUTE, -1)
+        val route = NativeStrategy.entries.firstOrNull { it.id == id } ?: return
+        val supported = WirelessPolicy.routes(ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT),
+            route, earlierDirectFailure = false, assisted = false).first()
+        if (app.settings.nativeApStrategy != supported) app.settings.nativeApStrategy = supported
+    }
+
+    fun canAutoStart(service: AapService) = savedPhone(service) != null
 
     fun stop(ctx: Context) {
         running?.timings?.cancelled(SystemClock.elapsedRealtime())
@@ -170,7 +198,8 @@ internal object WirelessSession {
         val ctx = service.applicationContext
         val app = App.provide(ctx)
         val s = app.settings
-        if (current.value.step != LinkStep.IDLE || running != null || !s.hasAcceptedDisclaimer ||
+        if (ChargeToConnect.blocked(ctx) || service.isStopping ||
+            current.value.step != LinkStep.IDLE || running != null || !s.hasAcceptedDisclaimer ||
             service.userExitedAA || service.wirelessCancelledByUser() || app.commManager.isBusy ||
             !s.showsWifi() || s.wifiConnectionMode != WifiLauncherMode.NATIVE ||
             com.andrerinas.openheadunit.utils.Settings.isWirelessPausedByBootLoop(ctx)) return null
@@ -306,7 +335,7 @@ internal object WirelessSession {
         }
 
         fun begin(next: Int) {
-            if (running !== this || app.commManager.isBusy) return
+            if (running !== this || app.commManager.isBusy || ChargeToConnect.blocked(ctx)) return
             index = next
             sent = false
             moving = false

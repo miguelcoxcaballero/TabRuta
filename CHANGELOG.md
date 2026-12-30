@@ -1,3 +1,10 @@
+# TabRuta 1.1.4
+
+- Añade Energía → Charge to Connect. Empieza desactivado y se configura en la tablet.
+- Al recibir corriente, enciende la pantalla e intenta retomar el último móvil que ya proyectó por Wi-Fi. Respeta el bloqueo de Android.
+- Tras cinco segundos sin corriente cierra la proyección, el audio y el receptor. Conserva el móvil y la ruta que funcionaron.
+- Permite apagar la pantalla al aparcar con el permiso opcional de bloqueo. Sin él se aplica el tiempo de espera del sistema.
+
 # TabRuta 1.1.3
 
 - Permite instalar TabRuta en tablets ARM64 con Android 10, incluidas las Galaxy Tab S5e Wi-Fi y LTE.

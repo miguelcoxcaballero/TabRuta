@@ -91,6 +91,91 @@ class LaunchTest {
         }
     }
 
+    @Test @Config(sdk = [29, 35, 36])
+    fun chargeControlsAreOptInAndDoNotRequestAdminByThemselves() = withLauncher { owner, home, _ ->
+        home.press("Energía")
+        assertEquals(Destination.POWER, home.destination)
+        assertFalse((home.label("Charge to Connect") as CompoundButton).isChecked)
+        assertTrue(home.label("Desactivado").isShown)
+        home.press("Charge to Connect")
+        assertTrue(ChargeToConnect.enabled(owner))
+        assertTrue((home.label("Charge to Connect") as CompoundButton).isChecked)
+        assertFalse(com.andrerinas.openheadunit.utils.ScreenPower.hasLockGrant(owner))
+        assertNull(shadowOf(owner).nextStartedActivity)
+        home.press("Apagar la pantalla al aparcar")
+        val request = requireNotNull(shadowOf(owner).nextStartedActivity)
+        assertEquals(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN, request.action)
+        @Suppress("DEPRECATION")
+        assertEquals(com.andrerinas.openheadunit.utils.ScreenPower.adminComponent(owner),
+            request.getParcelableExtra<android.content.ComponentName>(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN))
+        home.press("Charge to Connect")
+        assertFalse(ChargeToConnect.enabled(owner))
+        assertFalse(ChargeToConnect.blocked(owner))
+        owner.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(Destination.CONNECT, home.destination)
+    }
+
+    @Test @Config(sdk = [29, 35, 36])
+    fun waitingForTheChargerReleasesTheDisplayAndSettingsStayUsable() = withLauncher { owner, home, _ ->
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        fun keepsScreenOn() = owner.window.attributes.flags and flag != 0
+        assertTrue(keepsScreenOn())
+        home.press("Energía")
+        home.press("Charge to Connect")
+        ChargeToConnect.transition(owner, ChargePhase.POWERED)
+        settle()
+        assertTrue(home.label("Corriente conectada").isShown)
+        home.preview("energia")
+        home.press("Conexión")
+        ChargeToConnect.transition(owner, ChargePhase.PARKED)
+        settle()
+        assertFalse(keepsScreenOn())
+        assertTrue(home.label("Esperando corriente").isShown)
+        home.preview("reposo")
+        home.press("Charge to Connect")
+        assertEquals(Destination.POWER, home.destination)
+        assertTrue(home.label("En reposo · Esperando corriente").isShown)
+        ChargeToConnect.transition(owner, ChargePhase.POWERED)
+        settle()
+        assertTrue(keepsScreenOn())
+        assertEquals(Destination.CONNECT, home.destination)
+        home.press("Energía")
+        ChargeToConnect.transition(owner, ChargePhase.PARKED)
+        settle()
+        home.press("Charge to Connect")
+        assertTrue(keepsScreenOn())
+        assertFalse(ChargeToConnect.enabled(owner))
+        home.press("Conexión")
+        assertTrue(home.label("Sin cables").isShown)
+    }
+
+    @Test @Config(sdk = [29, 36])
+    fun aQueuedUpdateCheckStaysOffAfterThePowerCut() {
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val host = mock<NativeUpdates>()
+            val updates = TabletUpdates(activity, host) { true }
+            val main = shadowOf(Looper.getMainLooper())
+            ChargeToConnect.setEnabled(activity, true)
+            try {
+                ChargeToConnect.transition(activity, ChargePhase.POWERED)
+                updates.onResume(activity)
+                ChargeToConnect.transition(activity, ChargePhase.PARKED)
+                main.idleFor(Duration.ofMinutes(1))
+                verify(host, never()).onResumed(activity)
+                updates.idle(false)
+                ChargeToConnect.transition(activity, ChargePhase.POWERED)
+                updates.idle(true)
+                main.idleFor(Duration.ofSeconds(3))
+                verify(host).onResumed(activity)
+            } finally {
+                updates.onDestroy(activity)
+                ChargeToConnect.setEnabled(activity, false)
+            }
+        }
+    }
+
     @Test @Config(sdk = [29, 35])
     fun coldUpdateCheckYieldsToServiceStartAndCancelsDuringPairing() {
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
