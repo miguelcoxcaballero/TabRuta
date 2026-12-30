@@ -17,13 +17,13 @@ OWNER = "miguelcoxcaballero"
 REPO = f"{OWNER}/TabRuta"
 GIT_URL = f"https://github.com/{REPO}.git"
 API = f"repos/{REPO}"
-TAG = "v1.1.8"
-VERSION_CODE = 10
+TAG = "v1.1.9"
+VERSION_CODE = 11
 EXPECTED_APK = ""  # Inserted by empaquetar.py after verifying the signed APK.
 BASE = Path(__file__).resolve().parent
 BUNDLE = "TabRuta.bundle"
-APK = "TabRuta-1.1.8.apk"
-SOURCE = "TabRuta-fuentes-1.1.8.zip"
+APK = "TabRuta-1.1.9.apk"
+SOURCE = "TabRuta-fuentes-1.1.9.zip"
 CHECKSUM = "SHA256SUMS.txt"
 ASSETS = [APK, SOURCE, CHECKSUM]
 PAGES = {"branch": "main", "path": "/docs"}
@@ -135,7 +135,7 @@ def publish_catalog(path, commit, remote, apk_url, digest, size):
             (stage / relative).write_text(run("git", "show", f"{commit}:{relative}", cwd=path) + "\n", encoding="utf-8")
         before_b = (updates / "B.json").read_bytes()
         publisher = runpy.run_path(str(path / tool))
-        publisher["write_release"](stage, manifest, "Menús más claros y recorte de bordes más preciso", "A")
+        publisher["write_release"](stage, manifest, "Servidor automático y recuperación de la proyección", "A")
         if (updates / "B.json").read_bytes() != before_b:
             raise RuntimeError("El canal B debe conservarse intacto.")
         catalog = json.loads((stage / name).read_text(encoding="utf-8"))
@@ -180,9 +180,10 @@ def publish(path, commit, sums):
         if api(f"{API}/git/ref/tags/{TAG}", missing_ok=True):
             raise RuntimeError("Existe una etiqueta sin versión publicada. Se ha conservado intacta.")
         run("gh", "release", "create", TAG, *ASSETS, "--repo", REPO, "--target", commit,
-            "--title", "TabRuta 1.1.8 · Menús y ajuste de imagen", "--notes",
-            "APK para Android 10+ ARM64. Cambia entre Móvil y Esta tablet en Conexión. "
-            "Pantalla → Quitar bordes negros mide el vídeo recibido y limita los cuatro lados al mismo recorte, con margen para los controles. "
+            "--title", "TabRuta 1.1.9 · Servidor automático de Android Auto", "--notes",
+            "APK para Android 10+ ARM64. En Conexión → Esta tablet, Servidor automático usa el menú visible de Android Auto "
+            "con permiso de Accesibilidad para iniciar, recuperar y parar el servidor. Requiere la tablet desbloqueada. "
+            "Para conectar el móvil por Sin cables o USB, el servidor de desarrollador puede quedar apagado. "
             "Versión experimental. La proyección con una S5e o S8 física está pendiente de comprobación. "
             "Se incluyen fuentes y huellas SHA-256.")
         release = api(f"{API}/releases/tags/{TAG}")

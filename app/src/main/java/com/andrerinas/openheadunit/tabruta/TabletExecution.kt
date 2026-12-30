@@ -12,6 +12,9 @@ import com.andrerinas.openheadunit.connection.CommManager
 import com.andrerinas.openheadunit.utils.Settings
 import com.andrerinas.openheadunit.connection.self.SelfLaunchRoutePolicy
 import com.andrerinas.openheadunit.connection.self.SelfLauncherManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -27,14 +30,20 @@ internal object TabletExecution {
     fun local(settings: Settings) = settings.connectionModes == self
     fun local(ctx: Context) = local(App.provide(ctx).settings)
 
-    enum class Stage { IDLE, QUEUED, STARTING, LIVE, SETUP }
+    enum class Stage { IDLE, PREPARING, QUEUED, STARTING, RECOVERING, RECONFIGURING, LIVE, SETUP }
     private val mutable = MutableStateFlow(Stage.IDLE)
     val stage = mutable.asStateFlow()
-    val connecting get() = mutable.value == Stage.QUEUED || mutable.value == Stage.STARTING
+    val connecting get() = when (mutable.value) {
+        Stage.IDLE, Stage.LIVE, Stage.SETUP -> false
+        else -> true
+    }
     @Volatile private var generation = 0L
     var problem: LocalProblem? = null
         private set
-    private var answered = false
+    private var accepted = false
+    private var retried = false
+    private var recovery: Job? = null
+    private var controlFailure: LocalProblem? = null
 
     fun activeRequest(): Long? = generation.takeIf { mutable.value == Stage.STARTING }
     fun current(token: Long) = generation == token && mutable.value == Stage.STARTING
@@ -47,11 +56,18 @@ internal object TabletExecution {
     }
 
     fun serverAccepted(token: Long) {
-        if (current(token)) answered = true
+        if (current(token)) {
+            accepted = true
+            // From TCP acceptance allow the version exchange and user setup, once.
+            main.removeCallbacks(expired)
+            main.postDelayed(expired, 42_000L)
+        }
     }
 
     fun failRequest(token: Long, cause: LocalProblem) {
-        if (current(token)) needsSetup(cause)
+        if (!current(token)) return
+        val serverUnavailable = cause == LocalProblem.SERVER_OFF || cause == LocalProblem.NO_RESPONSE
+        needsSetup(if (serverUnavailable) controlFailure ?: cause else cause)
     }
 
     fun missingRole(ctx: Context): Boolean {
@@ -64,7 +80,7 @@ internal object TabletExecution {
     }
 
     private fun failure(ctx: Context?): LocalProblem = when {
-        !answered -> LocalProblem.NO_RESPONSE
+        !accepted -> LocalProblem.NO_RESPONSE
         ctx != null && missingRole(ctx) -> LocalProblem.ROLE
         else -> LocalProblem.SESSION
     }
@@ -72,7 +88,7 @@ internal object TabletExecution {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val expired = Runnable {
         if (connecting) {
-            val started = mutable.value == Stage.STARTING
+            val started = mutable.value == Stage.STARTING || mutable.value == Stage.RECONFIGURING
             needsSetup(if (started) failure(AapService.instance) else LocalProblem.RECEIVER)
             // A stalled TCP peer must not keep the tablet in a permanent connecting state.
             if (started) AapService.instance?.takeIf { !it.isStopping && local(it) }?.let {
@@ -92,6 +108,7 @@ internal object TabletExecution {
         val wifi = if (wasNative) prefs.getBoolean(WIFI_BEFORE_LOCAL, false) else s.showsWifi()
         if (native) prefs.edit().putBoolean(WIFI_BEFORE_LOCAL, wifi).apply()
         reset()
+        PhoneServer.cancel()
         WirelessSession.park()
         s.connectionModes = when {
             native -> self
@@ -115,8 +132,49 @@ internal object TabletExecution {
         }
         if (app.commManager.isBusy && AapService.instance?.isStopping != true) return
         generation++
-        answered = false
+        accepted = false
+        retried = false
+        controlFailure = null
         problem = null
+        val owner = generation
+        val context = ctx.applicationContext
+        mutable.value = Stage.PREPARING
+        ServerControl.afterStop {
+            if (owner == generation && mutable.value == Stage.PREPARING) prepare(context, owner)
+        }
+    }
+
+    private fun prepare(ctx: Context, owner: Long) {
+        if (owner != generation || mutable.value !in setOf(Stage.PREPARING, Stage.RECOVERING)) return
+        if (ChargeToConnect.blocked(ctx) || !local(ctx)) return reset()
+        if (!ServerControl.ready(ctx)) {
+            if (ServerControl.enabled(ctx)) controlFailure = LocalProblem.ACCESS
+            return queue(ctx)
+        }
+        main.removeCallbacks(expired)
+        main.postDelayed(expired, 10_000L)
+        ServerControl.start(ctx, restart = retried) { result ->
+            if (owner != generation || mutable.value !in setOf(Stage.PREPARING, Stage.RECOVERING)) return@start
+            if (ChargeToConnect.blocked(ctx) || !local(ctx)) return@start reset()
+            // An already running server can work even if the menu is unavailable.
+            controlFailure = when (result) {
+                ServerResult.DONE -> null
+                ServerResult.ACCESS -> LocalProblem.ACCESS
+                ServerResult.LOCKED -> LocalProblem.LOCKED
+                ServerResult.MENU -> LocalProblem.MENU
+                ServerResult.INTERRUPTED -> return@start needsSetup(LocalProblem.MENU)
+            }
+            // Give MainActivity a frame to return from Settings before starting the
+            // foreground receiver on Android 12+. Keep a cancelled command retired.
+            main.postDelayed({
+                if (owner == generation && mutable.value in setOf(Stage.PREPARING, Stage.RECOVERING)) {
+                    if (!local(ctx) || ChargeToConnect.blocked(ctx)) reset() else queue(ctx)
+                }
+            }, 250L)
+        }
+    }
+
+    private fun queue(ctx: Context) {
         mutable.value = Stage.QUEUED
         main.removeCallbacks(expired)
         main.postDelayed(expired, 15_000L)
@@ -145,18 +203,60 @@ internal object TabletExecution {
     }
 
     fun observed(service: AapService, state: CommManager.ConnectionState) {
-        if (AapService.instance !== service || service.isStopping || !local(service)) return
+        if (AapService.instance !== service || service.isStopping) return
+        if (!local(service)) return PhoneServer.observed(service, state)
         val comm = App.provide(service).commManager
+        if (state !== comm.connectionState.value) return
         when {
-            state is CommManager.ConnectionState.TransportStarted && comm.isLoopbackSession -> {
+            state is CommManager.ConnectionState.TransportStarted && comm.isLoopbackSession &&
+                mutable.value in setOf(Stage.STARTING, Stage.RECONFIGURING, Stage.LIVE) -> {
                 main.removeCallbacks(expired)
                 problem = null
                 mutable.value = Stage.LIVE
             }
-            state is CommManager.ConnectionState.Error && mutable.value in setOf(Stage.STARTING, Stage.LIVE) -> needsSetup(failure(service))
-            state is CommManager.ConnectionState.Disconnected && state.wasLoopbackSession ->
-                if (mutable.value == Stage.STARTING && !state.isUserExit) needsSetup(failure(service))
-                else if (mutable.value == Stage.LIVE) reset()
+            // Error is immediately followed by Disconnected on handshake failure.
+            // Only the terminal snapshot owns the endpoint and the retry decision.
+            state is CommManager.ConnectionState.Error && !accepted &&
+                mutable.value == Stage.STARTING -> needsSetup(failure(service))
+            state is CommManager.ConnectionState.Disconnected && state.wasLoopbackSession -> {
+                when {
+                    state.isSettingsRestart && mutable.value == Stage.LIVE -> {
+                        mutable.value = Stage.RECONFIGURING
+                        main.removeCallbacks(expired)
+                        main.postDelayed(expired, 45_000L)
+                    }
+                    state.isUserExit -> if (mutable.value in setOf(Stage.STARTING, Stage.LIVE, Stage.RECONFIGURING)) reset()
+                    mutable.value == Stage.STARTING || mutable.value == Stage.RECONFIGURING -> {
+                        if (state.silentServer != null) recover(service, state)
+                        else needsSetup(failure(service))
+                    }
+                    mutable.value == Stage.LIVE -> reset()
+                }
+            }
+        }
+    }
+
+    /** Never use a second probe or redial before the previous connection is physically closed. */
+    private fun recover(service: AapService, ended: CommManager.ConnectionState.Disconnected) {
+        if (missingRole(service)) return needsSetup(LocalProblem.ROLE)
+        if (retried) return needsSetup(controlFailure ?: LocalProblem.SILENT)
+        retried = true
+        val owner = ++generation
+        accepted = false
+        mutable.value = Stage.RECOVERING
+        main.removeCallbacks(expired)
+        main.postDelayed(expired, 15_000L)
+        val comm = App.provide(service).commManager
+        recovery = service.serviceScope.launch {
+            comm.awaitDisconnectComplete()
+            delay(3_000L)
+            if (owner != generation || mutable.value != Stage.RECOVERING) return@launch
+            if (AapService.instance !== service || service.isStopping || !local(service) ||
+                ChargeToConnect.blocked(service) || comm.connectionState.value !== ended || comm.isBusy) {
+                reset()
+                return@launch
+            }
+            prepare(service.applicationContext, owner)
         }
     }
 
@@ -166,21 +266,31 @@ internal object TabletExecution {
     }
 
     @Synchronized fun needsSetup(cause: LocalProblem = LocalProblem.RECEIVER) {
+        generation++
+        recovery?.cancel()
+        recovery = null
         problem = cause
         main.removeCallbacks(expired)
         mutable.value = Stage.SETUP
+        ServerControl.release()
         ChargeLaunch.needsHelp()
     }
 
     @Synchronized fun reset() {
         generation++
-        answered = false
+        recovery?.cancel()
+        recovery = null
+        accepted = false
+        retried = false
+        controlFailure = null
         problem = null
         main.removeCallbacks(expired)
         mutable.value = Stage.IDLE
+        ServerControl.release()
     }
 
     fun receiverStopped() {
-        if (mutable.value != Stage.QUEUED && mutable.value != Stage.SETUP) reset()
+        PhoneServer.cancel()
+        if (mutable.value !in setOf(Stage.PREPARING, Stage.QUEUED, Stage.SETUP)) reset()
     }
 }

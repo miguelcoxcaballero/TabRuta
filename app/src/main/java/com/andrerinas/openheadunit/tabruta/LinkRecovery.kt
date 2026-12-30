@@ -114,7 +114,7 @@ internal class LinkRecovery {
         val bluetoothIssues = setOf(
             ConnectionIssue.BLUETOOTH_SENT_NO_DATA, ConnectionIssue.HANDS_FREE_HELD_ELSEWHERE,
             ConnectionIssue.HANDS_FREE_RECORD_REFUSED, ConnectionIssue.PHONE_REFUSED_HANDS_FREE,
-            ConnectionIssue.PHONE_HOLDS_STALE_ENDPOINT, ConnectionIssue.AA_LACKS_PROJECTION_ROLE
+            ConnectionIssue.PHONE_HOLDS_STALE_ENDPOINT
         )
 
         fun explain(issue: ConnectionIssue?, wifi: Boolean): String = when (issue) {
@@ -124,8 +124,6 @@ internal class LinkRecovery {
                 "Android no pudo abrir el canal de manos libres. Apaga y enciende el Bluetooth de la tablet y vuelve a intentarlo."
             ConnectionIssue.PHONE_HOLDS_STALE_ENDPOINT ->
                 "El móvil recuerda una red antigua. En Android Auto → Coches conectados anteriormente, olvida TabRuta y vuelve a vincular la tablet."
-            ConnectionIssue.AA_LACKS_PROJECTION_ROLE ->
-                "Revisa Android Auto en el móvil. Comprueba que esté habilitado y permite añadir nuevos coches."
             ConnectionIssue.BLUETOOTH_SENT_NO_DATA ->
                 "El móvil abrió el canal de Android Auto pero no respondió. Revisa Android Auto en el móvil y vuelve a intentarlo."
             else -> if (wifi)

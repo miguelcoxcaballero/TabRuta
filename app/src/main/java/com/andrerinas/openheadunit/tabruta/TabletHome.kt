@@ -358,7 +358,10 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         val live = state == Status.ACTIVE_SESSION
         val waking = ChargeLaunch.details && WirelessSession.hasReturnTarget(context) && !live &&
             WirelessSession.state.value.step != LinkStep.FAILED
-        val busy = state in setOf(Status.CONNECTING, Status.RECONNECTING, Status.SEARCHING)
+        val manual = s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.MANUAL && !found
+        val server = PhoneServer.status.value.takeIf { manual && !live }
+        val busy = server == PhoneServer.Status.RETRYING ||
+            state in setOf(Status.CONNECTING, Status.RECONNECTING, Status.SEARCHING)
         val wireless = s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.NATIVE
         val medium = if (decision.primary == HomePrimaryPolicy.Connection.USB) "USB" else "Wi-Fi"
         usbFirst = found
@@ -372,6 +375,8 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         details(when {
             ChargeToConnect.phase.value == ChargePhase.GRACE -> "Se cerrará Android Auto en ${ChargePhase.GRACE_SECONDS} segundos."
             live -> "Android Auto · $medium"
+            server == PhoneServer.Status.RETRYING -> "Volviendo a conectar al servidor del móvil…"
+            server == PhoneServer.Status.SILENT -> "El servidor del móvil no inició la proyección. Con «Sin cables» puedes dejarlo apagado."
             busy -> decision.stage?.let { context.getString(it.label) } ?: "Esperando al móvil…"
             waking -> "Esperando a Android Auto…"
             else -> ""
@@ -419,9 +424,16 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         details(when {
             grace -> "Se cerrará Android Auto en ${ChargePhase.GRACE_SECONDS} segundos."
             live -> "Proyección local"
-            busy -> "Esperando al servidor de Google…"
+            stage == TabletExecution.Stage.PREPARING -> "Preparando el servidor de esta tablet…"
+            stage == TabletExecution.Stage.RECOVERING -> if (ServerControl.ready(context))
+                "Reiniciando el servidor de esta tablet…" else "Volviendo a conectar al servidor de esta tablet…"
+            busy -> "Esperando a que Android Auto inicie la proyección…"
             !localReady -> "Instala o activa Android Auto en la tablet."
             setup -> TabletExecution.problem?.explanation.orEmpty()
+            ServerControl.stopping -> "Parando el servidor de Android Auto…"
+            ServerControl.owned(context) -> "Revisa el apagado del servidor en «Configurar Android Auto»."
+            ServerControl.ready(context) -> "Servidor automático activado"
+            ServerControl.enabled(context) -> "Concede Accesibilidad en «Configurar Android Auto»."
             else -> "Necesitas el servidor de Android Auto activo."
         })
         art.visibility = if (busy) GONE else VISIBLE

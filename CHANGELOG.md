@@ -1,3 +1,10 @@
+# TabRuta 1.1.9
+
+- En **Conexión → Esta tablet**, **Servidor automático** usa el menú de Android Auto para iniciar y parar el servidor al proyectar. Es opcional y requiere Accesibilidad y la tablet desbloqueada.
+- Si el servidor acepta la conexión y no envía datos, TabRuta cierra ese intento y vuelve a conectar una vez. El control automático también puede reiniciar el servidor local.
+- El diagnóstico distingue la tablet del móvil. En la conexión por IP se comprueba la red Wi-Fi del móvil aunque la ruta predeterminada sea LTE.
+- **Conectar al cargar** conserva los tres segundos de espera. Con el control automático, el bloqueo de pantalla espera brevemente a que Android Auto pare el servidor.
+
 # TabRuta 1.1.8
 
 - En Conexión puedes elegir Móvil o Esta tablet. Sin cables y Por USB quedan a mano. Otras conexiones reúne el cambio de móvil, el punto de acceso y la dirección IP.

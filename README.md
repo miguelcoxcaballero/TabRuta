@@ -5,7 +5,7 @@ Instala TabRuta en la tablet. En **Conexión** puedes elegir el teléfono o
 probar la aplicación de Android Auto de Google en la propia tablet. El receptor
 muestra el vídeo a pantalla completa, envía los toques y reproduce el audio.
 
-[TabRuta 1.1.8 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.8) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
+[TabRuta 1.1.9 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.9) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
 
 ![Inicio de TabRuta](docs/assets/inicio.webp)
 
@@ -19,12 +19,12 @@ elige **Actualizar** sin desinstalar. Se conservan las preferencias de audio,
 los vínculos Bluetooth de Android y los perfiles elegidos manualmente.
 
 La APK requiere Android 10 o superior y un sistema ARM64. En la página de
-la versión, elige **TabRuta-1.1.8.apk**. Si el navegador integrado se queda
+la versión, elige **TabRuta-1.1.9.apk**. Si el navegador integrado se queda
 al 100 %, abre la página en Chrome o Samsung Internet. Solo se puede instalar
 el archivo cuando el navegador ha finalizado la descarga.
 
 **Si en la S5e ves «There was a problem while parsing the package»**, comprueba
-el nombre del archivo en Descargas. En Android 10 abre **TabRuta-1.1.8.apk**
+el nombre del archivo en Descargas. En Android 10 abre **TabRuta-1.1.9.apk**
 o una versión posterior compatible. La 1.1.2 requería Android 11.
 Si el error persiste, comprueba el tamaño y la huella de la descarga.
 
@@ -50,14 +50,17 @@ una sesión activa. Se conservan los vínculos Bluetooth al cambiar de origen.
 
 TabRuta muestra el Android Auto de Google. Para ver la imagen y usar los controles en TabRuta sin configurar otra aplicación en la tablet, elige **Conexión → Móvil**. Android Automotive OS es un sistema operativo y no se instala dentro de TabRuta.
 
-La **Proyección local** es experimental. Depende del [servidor de la unidad principal](https://developer.android.com/training/cars/testing/dhu) de Android Auto en la propia tablet. Solo la aplicación de Google puede iniciarlo. TabRuta no abre los ajustes de Google de forma automática.
+La **Proyección local** es experimental. Depende del [servidor de la unidad principal](https://developer.android.com/training/cars/testing/dhu) de Android Auto en la propia tablet. Con **Servidor automático**, TabRuta usa los botones visibles de la aplicación de Google en esta tablet. El control viene desactivado.
 
 1. Con el vehículo parado, abre **Conexión → Esta tablet**. En ventanas pequeñas elige **Inicio → Esta tablet**. Si Android Auto ya está instalado, ve al paso 3. Si está desactivado, abre su ficha y pulsa **Activar**.
 2. Prueba **Abrir Google Play**. Si Play indica que el dispositivo es incompatible, **Descargar última versión** busca la edición estable más reciente de [Android Auto en APKMirror](https://www.apkmirror.com/apk/google-inc/android-auto/) para ARM64 según la versión de Android y la densidad de la pantalla. Si cambia la web o la consulta falla, se abre la ficha de la versión o el listado. Pulsa **Download APK Bundle** y guarda el archivo. Vuelve a TabRuta, pulsa **Importar paquete** y elige el `.apkm` completo de Descargas. Android te puede pedir permiso para instalar desde TabRuta. Revisa la confirmación de Android y retira ese permiso al acabar.
-3. Abre **Ajustes de Android Auto** en la tablet, pulsa diez veces **Versión** y acepta las opciones de desarrollador. En los coches conectados anteriormente, comprueba que se permite añadir coches nuevos. En **⋮** pulsa **Iniciar servidor de la unidad principal**. Debería aparecer una notificación de Android Auto.
-4. Vuelve a TabRuta y pulsa **Conectar en esta tablet**. Usa una red de confianza y detén el servidor desde el mismo menú al terminar. Si se detiene, tendrás que volver a iniciarlo.
+3. Abre **Ajustes de Android Auto** en la tablet, pulsa diez veces **Versión** y acepta las opciones de desarrollador. En los coches conectados anteriormente, comprueba que se permite añadir coches nuevos. Utiliza una red de confianza.
+4. Vuelve a **Conexión → Esta tablet → Servidor automático**. Lee el aviso. Si aceptas, activa **TabRuta · Servidor de Android Auto** en Accesibilidad. En Samsung puede aparecer en **Aplicaciones instaladas**. Vuelve y pulsa **Conectar en esta tablet**.
+5. TabRuta abre brevemente los ajustes de Android Auto para iniciar el servidor y lo para al finalizar, incluso si ya estaba encendido. La tablet debe estar desbloqueada. Si Android no permite la acción, revisa **Comprobar y parar el servidor** o páralo desde el menú **⋮**. Para desactivar la gestión, pulsa **Servidor automático** otra vez.
 
-TabRuta da unos segundos al servidor para responder en `127.0.0.1:5277` o `[::1]:5277`. Si la conexión se rechaza, no hace falta esperar un aviso. Pulsa **Ver opciones** para consultar el motivo o **Usar mi móvil** para recuperar la conexión anterior. Si el servidor responde pero la sesión no se inicia, revisa si Google permite añadir coches y si la tablet admite la proyección.
+**Uso manual.** Si prefieres prescindir de Accesibilidad, elige **⋮ → Iniciar servidor de la unidad principal** en Android Auto. Pulsa **Conectar en esta tablet** y para el servidor desde el mismo menú al terminar.
+
+**«Head unit server running».** Esta notificación confirma que el servidor se ha iniciado. La proyección necesita además que Android Auto responda. TabRuta usa una sola conexión en `127.0.0.1:5277` o `[::1]:5277`. Si no llegan datos en 15 segundos, cierra la conexión, espera 3 segundos y vuelve a intentarlo una vez. Con la gestión automática también intenta reiniciar el servidor. Si vuelve a fallar, pulsa **Ver opciones** para revisar el motivo o **Usar mi móvil** para recuperar la conexión anterior.
 
 En modo local, la aplicación de Google genera la interfaz y codifica el vídeo. La tablet también decodifica el vídeo. Necesita sus propias aplicaciones, ubicación y conexión de datos para las funciones en línea. Las llamadas y mensajes del S24 no se transfieren.
 
@@ -148,9 +151,11 @@ TabRuta usa la puerta de enlace privada de esa Wi-Fi en el puerto 5277.
 Si usas otra red de confianza, puedes introducir la IP con **Otras conexiones → Conectar
 por IP del móvil → Abrir lista**. Detén el servidor cuando termines.
 
+La tablet no puede controlar el servidor de otro dispositivo. En **Móvil → Sin cables** o **Por USB** déjalo apagado. Esas dos conexiones usan el inicio normal de Android Auto. La conexión manual comprueba la red Wi-Fi del móvil aunque la vía predeterminada sea LTE.
+
 ## Conectar al cargar
 
-1. Con el coche parado, conecta el móvil una vez por **Sin cables** hasta ver Android Auto. En **Proyección local**, inicia primero el servidor en la tablet. TabRuta intentará usarlo al volver la corriente si sigue activo.
+1. Con el coche parado, conecta el móvil una vez por **Sin cables** hasta ver Android Auto. En **Esta tablet**, configura **Servidor automático** o inicia el servidor a mano.
    Deja Bluetooth, Wi-Fi y los permisos inalámbricos disponibles. Si pulsas **Pausar búsqueda**,
    vuelve a activar la conexión antes de aparcar.
 2. En la tablet abre **Energía → Conectar al cargar**. Viene desactivado. Usa una toma USB
@@ -163,6 +168,8 @@ por IP del móvil → Abrir lista**. Detén el servidor cuando termines.
    conserva la sesión. Al volver la corriente, la pantalla se despierta y TabRuta intenta
    recuperar el último móvil que llegó a proyectar y que sigue vinculado. Si Android pide
    el PIN, desbloquea la tablet. Si el sistema mantiene la app en segundo plano, toca el aviso.
+
+Con **Servidor automático**, los ajustes de Android Auto pueden aparecer unos segundos al conectar o quitar la corriente. La proyección se cierra a los tres segundos. El bloqueo puede esperar hasta unos cinco segundos más para comprobar el apagado del servidor.
 
 Al volver la corriente verás un círculo de carga sobre fondo negro. TabRuta muestra
 Android Auto en cuanto recibe la primera imagen. **Toca la pantalla** para ver el
@@ -299,13 +306,13 @@ Guarda los cambios en la rama `main` y elige una carpeta de salida vacía.
 ```sh
 python3 scripts/comprobar_apk.py app/build/outputs/apk/release/app-release.apk
 python3 -m unittest discover -s scripts -b
-python3 scripts/empaquetar.py ../entrega-1.1.8
+python3 scripts/empaquetar.py ../entrega-1.1.9
 ```
 
 El ZIP de publicación contiene un Git bundle, el instalador, las fuentes con el
 motor original, las huellas SHA-256 y un asistente para GitHub CLI. Al empaquetar
 se obtiene también el código de FFmpeg si falta en la caché. El asistente
-está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.8.
+está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.9.
 El comando manual de GitHub Actions `adjuntar.yml` comprueba la huella de
 `SHA256SUMS.txt` y la rama específica de la entrega antes de añadir los archivos
 a una versión que ya existe. Solo adjunta archivos ausentes. No sustituye una APK,

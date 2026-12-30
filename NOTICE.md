@@ -1,6 +1,6 @@
 # Créditos y licencias
 
-TabRuta 1.1.8 es una adaptación independiente del 30 de diciembre de 2026.
+TabRuta 1.1.9 es una adaptación independiente del 30 de diciembre de 2026.
 Se distribuye con el código fuente bajo GNU AGPL v3 y sin garantía. Consulta
 [LICENSE](LICENSE) y el [aviso de Michael A. Reid](COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt).
 
@@ -16,7 +16,7 @@ Se distribuye con el código fuente bajo GNU AGPL v3 y sin garantía. Consulta
 TabRuta añade la interfaz, los perfiles para las Galaxy Tab S8, S5e y S6 Lite,
 la compatibilidad con Android 10, el arranque con pantalla negra al recibir corriente, la gestión de permisos por función,
 la medición de bordes del vídeo y el zoom uniforme, el selector de origen y la importación opcional del paquete de Android Auto,
-el diagnóstico, las pruebas, el proceso de distribución y la web.
+el control opcional del servidor local mediante el menú de Android Auto, el diagnóstico, las pruebas, el proceso de distribución y la web.
 La aplicación Android Auto es propiedad de Google y se obtiene por separado.
 Ni la APK ni el paquete de fuentes de TabRuta incluyen la aplicación de Google.
 Los cambios al código de Open Headunit están en `patches/` y

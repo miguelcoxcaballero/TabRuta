@@ -1,17 +1,26 @@
-# Comprobación de TabRuta 1.1.8
+# Comprobación de TabRuta 1.1.9
 
 TabRuta es un receptor experimental. Android Auto se ejecuta en el móvil o, si es compatible, en la tablet.
 La compatibilidad completa requiere una prueba con la tablet y el móvil
 que vayas a utilizar. Las pruebas de software no miden el alcance de la radio,
 la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
 
-## Interfaz y bordes en la versión 1.1.8
+## Servidor de Android Auto
 
-Pasaron 1.246 pruebas de Android y Kotlin en 91 clases, sin fallos ni omisiones, y 19 pruebas de distribución. El arranque al recibir corriente mantiene el indicador centrado y el fondo negro.
+- Se simula un servidor que acepta TCP y no devuelve datos durante los 15 segundos de negociación. Se verifica con el transporte real que el intento queda asociado a la tablet, se cierra antes del reintento y no deja un aviso en el modo Móvil.
+- En Android simulado se comprueban la autorización, el inicio, el reinicio y la parada mediante nodos de accesibilidad. Se incluyen etiquetas en alemán, español e inglés, opciones duplicadas, diálogos, otra aplicación, bloqueo y cancelación. Los controles de Google se simulan. En los recursos de Android Auto 18.1.664444 y 18.3.665024 se verificaron los nombres de «Más opciones», «Iniciar» y «Parar» en los tres idiomas.
+- En un emulador x86_64 de Android 10 se instaló una compilación de prueba de la 1.1.9 sobre una versión anterior. Android reconoció la protección del servicio con «BIND_ACCESSIBILITY_SERVICE». El servicio se mantuvo desactivado. Se abrieron **Móvil** y **Esta tablet**. El emulador no tiene Android Auto.
+- Con corriente simulada se comprueba que un corte de 2,7 segundos conserva la sesión. Al llegar a tres segundos se pide una única parada. Durante la siguiente hora simulada no se envían más órdenes al servidor. No se ha medido el ahorro de batería.
+- Prueba en el vehículo parado. En **Esta tablet**, activa las opciones de desarrollador de Android Auto y **Servidor automático**. Concede Accesibilidad, conecta y comprueba que el menú de Google ofrece parar el servidor. Desconecta y comprueba que vuelve a ofrecer iniciarlo. Prueba también retirando la corriente durante tres segundos con **Conectar al cargar** activo.
+- En **Móvil → Sin cables** y **Por USB**, el servidor de desarrollador debe poder permanecer apagado en ambos equipos.
+
+## Interfaz, conexión y bordes en la versión 1.1.9
+
+Pasaron 1.287 pruebas de Android y Kotlin en 95 clases, sin fallos ni omisiones, y 19 pruebas de distribución. El arranque al recibir corriente mantiene el indicador centrado y el fondo negro.
 
 En 680 secuencias de tres fotogramas sintéticos se verificó que el recorte deja margen para el contenido y que los toques corresponden a la imagen transformada. Se usaron H.264 y H.265, con y sin los márgenes del panel 16:10. Los casos de un solo píxel pueden conservar el tamaño original.
 
-Se revisó el manifiesto de Android Auto 18.3.665024 en las variantes para Android 10 y Android 12 o posteriores. Google declara como privados (`android:exported="false"`) el servicio de la unidad principal y la actividad de proyección. La ruta local utiliza el [servidor documentado por Google](https://developer.android.com/training/cars/testing/dhu). Una APK instalada no demuestra que ese servidor esté activo ni que la tablet tenga los permisos necesarios.
+Se revisaron los manifiestos de Android Auto 18.1.664444 y 18.3.665024. En esta última versión se incluyeron las variantes para Android 10 y Android 12 o posteriores. Google declara como privados (`android:exported="false"`) el servicio de la unidad principal y la actividad de proyección. La ruta local utiliza el [servidor documentado por Google](https://developer.android.com/training/cars/testing/dhu). Una APK instalada no demuestra que ese servidor esté activo ni que la tablet tenga los permisos necesarios.
 
 - Se cambia el perfil desde **Pantalla → Calidad de imagen** y se comprueba que los cinco perfiles conservan la opción **Quitar bordes negros**. También se comprueban los selectores de audio y origen, el menú compacto y los accesos a las actualizaciones.
 - Se simula la copia de la superficie de vídeo sobre un panel de 2560 × 1600 en las API 29 y 36, incluida la negociación automática de distintas resoluciones. Se comprueba que la imagen no se reescale a 1080p antes de medirla y que los cuatro recortes sean iguales durante y después de la animación.
@@ -20,7 +29,7 @@ Se revisó el manifiesto de Android Auto 18.3.665024 en las variantes para Andro
 - Se usan imágenes sintéticas de 800 × 480 a 2560 × 1600, ruido leve en negro, esquinas curvas, márgenes negociados y barras de navegación. Se comprueban los toques inversos, el contorno adelantado de una flecha en la esquina superior izquierda, fondos nocturnos, la ausencia de vídeo, los resultados incompatibles y la sustitución del renderizador.
 - En las API 29 y 36 se simula un mapa que aparece pasados seis segundos, una superficie aún inaccesible a los veinte segundos y un decodificador que inicialmente devuelve `ERROR_SOURCE_NO_DATA`. Se verifica que el mapa quede visible durante la búsqueda, que el zoom tenga pasos intermedios y se pause al tocar, que el ajuste sea único y que la medición termine a los 30 segundos. Las pruebas incluyen cancelar con una copia de vídeo aún pendiente.
 - Para comprobar la proyección real, con el coche parado compara dos conexiones al mismo móvil con el ajuste desactivado y activado. Alterna los perfiles de 720p a 30 y 60 fps, Automática, 1080p y 1440p. Revisa los cuatro lados, las curvas de las ventanas y la flecha superior izquierda. Si el marco aparece después del mapa, comprueba que la transición se pause al tocar. Una escena incierta debe conservar su tamaño. Consulta **Ayuda → Diagnóstico y permisos → Bordes** y repite con **Conectar al cargar** y en modo nocturno.
-- En una tablet con Android Auto, prueba **Conectar en esta tablet** con el servidor apagado. Comprueba si aparece el diagnóstico de servidor inactivo y si **Usar mi móvil** recupera la fuente anterior. Con el servidor activo, verifica que una sesión establezca vídeo y audio dentro de TabRuta. El servidor necesita iniciarse desde la aplicación de Google.
+- En una tablet con Android Auto, prueba **Conectar en esta tablet** con el servidor y la gestión automática apagados. Comprueba si aparece el diagnóstico de servidor inactivo y si **Usar mi móvil** recupera la fuente anterior. Con el servidor activo, verifica que una sesión establezca vídeo y audio dentro de TabRuta. El servidor necesita iniciarse desde la aplicación de Google.
 
 No se ha verificado la salida del decodificador físico ni la autorización del servidor de Google en una Galaxy Tab real.
 
@@ -127,7 +136,7 @@ alimentación auxiliar del adaptador. Algunos vehículos cortan la salida con re
 La APK 1.1.2 exigía Android 11 (API 30). La 1.1.3 admite Android 10 (API 29)
 y conserva el identificador de aplicación y la firma de las versiones anteriores.
 Si aparece un error al analizar el paquete en una S5e con Android 10, abre
-`TabRuta-1.1.8.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.8).
+`TabRuta-1.1.9.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.9).
 Falta validar la conexión inalámbrica, el sonido y la proyección en una S5e física.
 
 | Comprobación | Resultado |
@@ -162,14 +171,14 @@ componente se carga después del servicio de conexión en el arranque comprobado
 | APK de distribución | Firma v3 comprobada con `apksigner`. Las 10 bibliotecas ARM64 y el paquete superaron las comprobaciones de alineación para páginas de 16 KB. |
 | Emulador de Android 15, versión anterior | En la versión 1.1.0 se actualizó la 1.0.0 de depuración x86_64. Se verificaron el inicio, el diálogo de ubicación, la búsqueda de teléfonos y el acceso a Ayuda a 1280 × 800. |
 | Inhouse Services Updater | El verificador confirmó los 26 archivos de la revisión fijada. Pasaron 28 pruebas de JavaScript y 39 de Python del repositorio original. Se probó la interfaz extraída de la APK en Chromium con catálogos y puente nativo simulados. |
-| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.8) sin desinstalar la anterior. |
+| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.9) sin desinstalar la anterior. |
 | Empaquetado y publicación simulada | 13 pruebas superadas con Python y Git local. |
 | Interfaz web | 9 anchos de pantalla probados en Chromium, con navegación por teclado y comprobaciones en modo oscuro. |
 | Galaxy Tab S8 y teléfono | Falta comprobar la proyección, el sonido y las llamadas con ambos dispositivos físicos. |
 
 La huella SHA-256 del certificado de firma de esta distribución es
 `19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2`.
-Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.8.apk`.
+Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.9.apk`.
 La huella del archivo, que cambia con cada compilación, figura en la web
 de descarga y en `SHA256SUMS.txt`.
 

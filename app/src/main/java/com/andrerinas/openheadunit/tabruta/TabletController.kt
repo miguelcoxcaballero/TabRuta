@@ -8,8 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import java.net.Inet4Address
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -158,6 +156,7 @@ class TabletController(
             override fun onResume(owner: LifecycleOwner) {
                 host.requireActivity().onBackPressedDispatcher.addCallback(returnHome)
                 if (!ChargeToConnect.blocked(ctx)) phones?.resume()
+                ServerControl.resumed(ctx)
                 if (screen?.destination == Destination.POWER) options?.power()
                 if (screen?.destination == Destination.EXECUTION) execution()
                 if (TabletExecution.local(settings)) {
@@ -206,12 +205,19 @@ class TabletController(
             home.onHelp = { options?.help() }
             home.onAbout = { options?.about() }
             home.onExit = {
-                val close = { TabletExecution.reset(); exit() }
+                val close = {
+                    PhoneServer.cancel()
+                    if (TabletExecution.local(settings) && ServerControl.owned(ctx) && App.provide(ctx).commManager.isConnected)
+                        service(AapService.ACTION_DISCONNECT)
+                    TabletExecution.reset()
+                    ServerControl.afterStop { if (attached) exit() }
+                }
                 if (App.provide(ctx).commManager.isConnected) {
                     confirm("¿Cerrar TabRuta?", "Se interrumpirán la proyección y el audio.", "Cerrar", close)
                 } else close()
             }
             home.onCancel = {
+                PhoneServer.cancel()
                 if (TabletExecution.local(settings)) {
                     TabletExecution.reset()
                     AapService.instance?.parkForCharge()
@@ -223,11 +229,24 @@ class TabletController(
             }
             home.onProject = project
             home.onDisconnect = {
+                PhoneServer.cancel()
                 if (TabletExecution.local(settings)) TabletExecution.reset()
                 service(AapService.ACTION_DISCONNECT)
             }
             home.onStopRadio = ::disableWireless
             if (restore != null) home.navigate(restore)
+            owner.lifecycleScope.launch {
+                ServerControl.changes.collect {
+                    if (screen === home) {
+                        if (home.destination == Destination.EXECUTION) execution()
+                        if (home.destination == Destination.POWER) options?.power()
+                        refresh()
+                    }
+                }
+            }
+            owner.lifecycleScope.launch {
+                PhoneServer.status.collect { if (screen === home && !TabletExecution.local(settings)) refresh() }
+            }
             owner.lifecycleScope.launch {
                 TabletExecution.stage.collect {
                     if (screen === home && TabletExecution.local(settings)) {
@@ -296,7 +315,25 @@ class TabletController(
 
     private fun execution() {
         val home = screen ?: return
-        ExecutionPage(home, ::localStart, ::downloadLatest).show()
+        ExecutionPage(home, ::localStart, ::downloadLatest, ::manageServer).show()
+    }
+
+    private fun manageServer() {
+        if (ServerControl.enabled(ctx)) {
+            confirm("¿Desactivar el servidor automático?", "Se retirará el acceso de TabRuta. Si el servidor sigue encendido, podrás pararlo desde Android Auto.", "Desactivar") {
+                if (TabletExecution.stage.value in setOf(TabletExecution.Stage.PREPARING, TabletExecution.Stage.RECOVERING))
+                    TabletExecution.reset()
+                ServerControl.disable(ctx)
+            }
+            return
+        }
+        confirm("Servidor automático",
+            "Solo en esta tablet. Primero activa las opciones de desarrollador de Android Auto tocando diez veces «Versión». Usa una red privada.\n\n" +
+            "Accesibilidad permite leer la pantalla y pulsar botones. TabRuta solo busca el menú de Android Auto para iniciar su servidor al conectar, reiniciarlo una vez si no responde y pararlo al terminar, aunque ya estuviera encendido. También al conectar o quitar el cargador si activas esa opción.\n\n" +
+            "Verás los ajustes unos segundos. La tablet debe estar desbloqueada. TabRuta no guarda ni envía el contenido de la pantalla. Puedes desactivarlo aquí.",
+            if (ServerControl.bound) "Activar" else "Aceptar y abrir Accesibilidad") {
+            ServerControl.enable(ctx)
+        }
     }
 
     private fun downloadLatest() {
@@ -373,6 +410,7 @@ class TabletController(
 
     private fun choose(link: Link) {
         if (!attached || pending != null || (link == Link.LOCAL) != TabletExecution.local(settings)) return
+        PhoneServer.cancel()
         if (ChargeToConnect.blocked(ctx)) {
             options?.power()
             return
@@ -564,7 +602,7 @@ class TabletController(
             .setTitle("Punto de acceso del móvil")
             .setMessage("Conecta la tablet al punto de acceso de tu móvil.\n\n" +
                 "En Android Auto del móvil, toca diez veces «Versión» y abre ⋮ → Iniciar servidor de la unidad principal.\n\n" +
-                "Pulsa Conectar solo en tu propia red. Detén el servidor al terminar.")
+                "Usa una red privada y detén el servidor al terminar. Con «Sin cables» puedes dejarlo apagado.")
             .setNeutralButton("Abrir Wi-Fi") { _, _ ->
                 reopeningHotspot = true
                 configureRadio(Intent(AndroidSettings.Panel.ACTION_WIFI))
@@ -576,11 +614,7 @@ class TabletController(
     private fun connectGateway() {
         if (!attached || TabletExecution.local(settings) || ChargeToConnect.blocked(ctx) || App.provide(ctx).commManager.isBusy) return
         val manager = ctx.getSystemService(ConnectivityManager::class.java)
-        val active = manager?.activeNetwork
-        val gateway = if (active != null && manager.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
-            manager.getLinkProperties(active)?.routes?.filter { it.isDefaultRoute }
-                ?.mapNotNull { it.gateway as? Inet4Address }?.filter { it.isSiteLocalAddress }
-                ?.distinct()?.singleOrNull()?.hostAddress else null
+        val gateway = manager?.let { runCatching { PhoneServer.gateway(it) }.getOrNull() }
         if (gateway == null) {
             confirm("Elige la red del móvil", "Conecta la tablet al punto de acceso de tu móvil y vuelve aquí.", "Abrir Wi-Fi") {
                 reopeningHotspot = true

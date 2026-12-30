@@ -40,6 +40,25 @@ def check_charge(apk, components):
             "El administrador de TabRuta solo puede bloquear la pantalla")
 
 
+def check_server(apk, components):
+    services = [c for c in components if '"android.permission.BIND_ACCESSIBILITY_SERVICE"' in c]
+    require(len(services) == 1 and '"com.andrerinas.openheadunit.tabruta.ServerAccessService"' in services[0]
+            and '"android.accessibilityservice.AccessibilityService"' in services[0],
+            "El control del servidor debe estar protegido por el permiso del sistema")
+    ref = re.search(r'android:resource[^\n]*=@(0x[0-9a-fA-F]+)', services[0])
+    require(ref, "Falta la configuración de accesibilidad")
+    entry = re.search(r"resource " + ref.group(1) + r" xml/ruta_server_access\s+\(\) \(file\) (\S+)",
+                      tool("aapt2", "dump", "resources", str(apk)))
+    require(entry, "Falta el recurso de accesibilidad")
+    config = tool("aapt", "dump", "xmltree", str(apk), entry.group(1))
+    require(re.search(r'android:packageNames[^\n]*="com.google.android.projection.gearhead"', config)
+            and re.search(r'android:accessibilityEventTypes[^\n]*\)0x820\s', config),
+            "El servidor solo debe recibir eventos de ventana y contenido de Android Auto")
+    require(not any(key in config for key in ("canPerformGestures", "canRequestFilterKeyEvents",
+                                             "canTakeScreenshot", "accessibilityFlags", "isAccessibilityTool")),
+            "El control del servidor no necesita gestos, capturas ni teclas")
+
+
 def check_so(name, data):
     # ELF64 little-endian for AArch64. Inspect each segment mapped by the loader.
     require(data[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<H", data, 18)[0] == 183,
@@ -65,7 +84,7 @@ def check(apk):
     tool("apksigner", "verify", "--min-sdk-version", "29", "--max-sdk-version", "29", str(apk))
     tool("zipalign", "-c", "-P", "16", "4", str(apk))
     info = tool("aapt", "dump", "badging", str(apk))
-    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='10' versionName='1.1.8'",
+    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='11' versionName='1.1.9'",
                   "sdkVersion:'29'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
                   "launchable-activity: name='com.andrerinas.openheadunit.main.MainActivity'",
                   "native-code: 'arm64-v8a'"]:
@@ -83,6 +102,7 @@ def check(apk):
     manifest = tool("aapt", "dump", "xmltree", str(apk), "AndroidManifest.xml")
     components = re.split(r"^      E: ", manifest, flags=re.MULTILINE)
     check_charge(apk, components)
+    check_server(apk, components)
     importer = [item for item in components if '"com.andrerinas.openheadunit.tabruta.AndroidAutoInstallActivity"' in item]
     require(len(importer) == 1 and re.search(r"android:exported[^\n]*\)0x0\s", importer[0]) and
             "intent-filter" not in importer[0], "La importación de Android Auto debe ser privada")
@@ -115,7 +135,7 @@ def check(apk):
         for entry in native:
             require(entry.startswith("lib/arm64-v8a/"), f"ABI inesperada en {entry}")
             check_so(entry, archive.read(entry))
-    print("TabRuta 1.1.8 · Android 10+ · ARM64 · distribución firmada")
+    print("TabRuta 1.1.9 · Android 10+ · ARM64 · distribución firmada")
     print(f"{len(native)} bibliotecas nativas. Segmentos y archivo alineados para 16 KB.")
     print(next(line for line in cert.splitlines() if "certificate SHA-256 digest" in line))
     print(hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name)

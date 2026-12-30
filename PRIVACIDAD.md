@@ -15,12 +15,24 @@ que tengas habilitadas. Conecta solo tu propio móvil y usa una red privada.
 | Audio y pantalla activa | Reproducción multimedia, gestión de foco de audio y pantalla encendida durante la proyección. |
 | Alimentación externa | Conectar al cargar es opcional. Escucha los cambios de corriente con un aviso silencioso. Enciende la pantalla al recibir corriente y mantiene la CPU activa brevemente durante el cierre. |
 | Administrador del dispositivo | Android ofrece este permiso solo si pulsas Apagar la pantalla al aparcar. La única política declarada es el bloqueo de pantalla. Puedes quitarla en Energía antes de desinstalar. |
+| Accesibilidad | Opcional en **Esta tablet → Servidor automático**. Permite leer controles de pantalla y pulsar botones para gestionar el servidor de Android Auto. |
 | Instalación de aplicaciones | El instalador de Android pide confirmación al actualizar TabRuta o importar Android Auto. Puedes retirar el permiso de instalar aplicaciones desconocidas en Ajustes. |
 
 En **Proyección local** el receptor se conecta a Android Auto en la propia tablet
 por `127.0.0.1:5277` o `[::1]:5277`. Las aplicaciones de Google y sus permisos son independientes
-de TabRuta. Usa una red de confianza y detén el servidor de la unidad principal
+de TabRuta. Usa una red de confianza. Si lo gestionas a mano, detén el servidor
 en los ajustes de Android Auto al terminar.
+
+**Servidor automático** está desactivado inicialmente. Requiere tu aceptación
+en TabRuta y el permiso de Accesibilidad en Android. Durante una orden breve,
+TabRuta solicita eventos de ventana y contenido solo de Android Auto y busca
+los botones del menú para iniciar, reiniciar una vez o parar el servidor en
+la propia tablet. La gestión incluye un servidor ya encendido y, si activas
+**Conectar al cargar**, los cambios de corriente. Necesita la tablet desbloqueada.
+No pide capturas de pantalla, gestos ni teclas. No conserva ni envía los textos
+de la pantalla. Guarda tu elección y si queda un apagado pendiente. Para retirar
+el acceso pulsa **Servidor automático** o desactiva **TabRuta · Servidor de Android Auto**
+en Accesibilidad. La conexión normal con un móvil no necesita este acceso.
 
 Al pulsar **Descargar última versión**, TabRuta consulta por HTTPS el listado de
 Android Auto y las fichas de APKMirror. Este servicio recibe la dirección IP de

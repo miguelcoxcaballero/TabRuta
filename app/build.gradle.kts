@@ -77,8 +77,8 @@ android {
         applicationId = "io.github.miguelcoxcaballero.tabruta"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.1.8"
+        versionCode = 11
+        versionName = "1.1.9"
         ndk { abiFilters += if (emulator) "x86_64" else "arm64-v8a" }
 
         buildConfigField("String", "AVAILABLE_LOCALES", "\"es\"")

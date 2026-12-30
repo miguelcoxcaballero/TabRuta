@@ -16,6 +16,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.FragmentActivity
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.main.MainActivity
+import com.andrerinas.openheadunit.utils.ConnectionIssue
+import com.andrerinas.openheadunit.utils.ConnectionIssues
 import com.andrerinas.openheadunit.utils.Settings
 import com.inhouse.services.updater.NativeUpdates
 import org.junit.Assert.*
@@ -135,6 +137,46 @@ class LaunchTest {
         assertFalse(s.showsSelf())
         home.press("Conexión")
         assertTrue(home.label("Sin cables").isShown)
+    }
+
+    @Test @Config(sdk = [29, 35])
+    fun anOldServerWarningNeverFollowsTheUserBetweenSources() = withLauncher { owner, home, s ->
+        owner.androidAutoFixture()
+        TabletProfile.accept(owner, s)
+        ConnectionIssues.raise(owner, ConnectionIssue.HEADUNIT_SERVER_NOT_ANSWERING)
+        settle()
+        assertFalse(owner.connectionIssueBannerShown())
+        home.press("Esta tablet")
+        ConnectionIssues.raise(owner, ConnectionIssue.AA_LACKS_PROJECTION_ROLE)
+        settle()
+        assertFalse(owner.connectionIssueBannerShown())
+        home.press("Móvil")
+        assertFalse(owner.connectionIssueBannerShown())
+    }
+
+    @Test @Config(sdk = [29, 35])
+    fun automaticServerRequiresConsentAndNeverEnablesAccessibilityItself() = withLauncher { owner, home, s ->
+        owner.androidAutoFixture()
+        TabletProfile.accept(owner, s)
+        home.press("Esta tablet")
+        assertFalse(ServerControl.enabled(owner))
+        home.press("Servidor automático")
+        val disclosure = dialog().content().all().filterIsInstance<TextView>().joinToString { it.text }
+        assertTrue(disclosure.contains("leer la pantalla"))
+        assertTrue(disclosure.contains("no guarda ni envía"))
+        choose(AlertDialog.BUTTON_NEGATIVE)
+        assertFalse(ServerControl.enabled(owner))
+        assertNull(shadowOf(owner).nextStartedActivity)
+        home.press("Servidor automático")
+        choose()
+        assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(owner).nextStartedActivity.action)
+        assertTrue(ServerControl.enabled(owner))
+        assertFalse(ServerControl.ready(owner))
+        assertTrue(home.label("Abrir Accesibilidad").isShown)
+        home.press("Servidor automático")
+        choose()
+        assertFalse(ServerControl.enabled(owner))
+        assertNull(shadowOf(owner).nextStartedActivity)
     }
 
     @Test @Config(sdk = [29, 35])

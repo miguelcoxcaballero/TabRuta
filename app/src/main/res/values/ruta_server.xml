@@ -1,0 +1,4 @@
+<resources>
+    <string name="ruta_server_access">TabRuta · Servidor de Android Auto</string>
+    <string name="ruta_server_access_info">En «Esta tablet», busca y pulsa los botones de Android Auto para iniciar, reiniciar o parar su servidor. Requiere activar el modo de desarrollador de Android Auto. No guarda ni comparte el contenido de la pantalla.</string>
+</resources>

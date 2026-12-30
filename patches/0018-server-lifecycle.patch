@@ -1,0 +1,116 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/CommManager.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/CommManager.kt
+@@ -164,6 +164,9 @@
+             val reachedSsl: Boolean = false,
+             val endedBy: EndCause = EndCause.APP,
+             val transport: ProjectionConnection.Type? = null,
++            // Keep the failing outgoing server with this exact attempt. Error may be
++            // conflated away, and lastAttemptedEndpoint can belong to a newer session.
++            val silentServer: Pair<String, Int>? = null,
+         ) : ConnectionState() {
+             override fun toString() = "Disconnected(isClean=$isClean, isUserExit=$isUserExit, " +
+                 "reason=$reason, restartEndpoint=$restartEndpoint, settingsRestartUntilMs=$settingsRestartUntilMs, " +
+@@ -1270,18 +1273,10 @@
+             AppLog.i("CommManager: Self Mode failed on $endpoint while Android Auto lacks the car projection role " +
+                 "(profile=${SelfLauncherManager.grantName(reads.profileGranted)} " +
+                 "selfManaged=${SelfLauncherManager.grantName(reads.selfManagedGranted)}), and no session formed here before. " +
+-                "Raising AA_LACKS_PROJECTION_ROLE.")
+-        }
+-        // Only Android Auto's head unit server — the peer on 5277, so the discovery path and Self
+-        // Mode — is something the user can restart. The phone dialling our own server on 5288 and
+-        // the Nearby helper can both reach this branch, and sending their users off to force stop
+-        // Android Auto after a switch they never turned on would be worse than saying nothing.
+-        if (record != null) {
+-            // On the first one, not on the third the log explanation waits for: the record is
+-            // cleared the moment a handshake succeeds, so a premature banner self-heals, while a
+-            // missing one leaves the user a failed connection and no remedy.
+-            ConnectionIssues.raise(context, record)
+-        }
++                "Reporting the missing role only to the current local session.")
++        }
++        // TabRuta presents this failure on its own source, after bounded recovery.
++        // A standing record cannot distinguish this tablet from an unrelated phone.
+         if (record == ConnectionIssue.HEADUNIT_SERVER_NOT_ANSWERING &&
+             UnresponsivePeerPolicy.shouldExplain(silentPeerFailures)) {
+             AppLog.e(
+@@ -1289,8 +1284,7 @@
+                     "without answering any of them. Slowing discovery to one attempt every " +
+                     "${UnresponsivePeerPolicy.BACKOFF_RESCAN_MS / 1000}s. Android Auto hands each " +
+                     "accepted connection to its own car service and waits there with no timeout, so " +
+-                    "it does not recover on its own. Stop and start the head unit server on the " +
+-                    "phone; this will reconnect by itself."
++                    "the listener can stay active while projection is unresponsive."
+             )
+         }
+     }
+@@ -1882,12 +1876,17 @@
+         if (isUserExit) {
+             _transport?.wasUserExit = true
+         }
++        val loopback = isLoopbackSession
++        val silentServer = outgoingEndpoint?.takeIf {
++            it.second == 5277 && !isUserExit && reason == DisconnectReason.CONNECTION_ENDED &&
++                (_connectionState.value as? ConnectionState.Error)?.message == ERROR_HANDSHAKE_PEER_SILENT
++        }
+         _disconnectJob = _scope.launch { doDisconnect(sendByeBye, byeByeReason, reason) }
+         _transport?.retirePresentation()
+         _connectionState.value = ConnectionState.Disconnected(
+             isUserExit = isUserExit, reason = reason,
+             settingsRetryOwner = save,
+-            wasLoopbackSession = isLoopbackSession,
++            wasLoopbackSession = loopback, silentServer = silentServer,
+             hadPhysicalConnection = physicalConnectionReached,
+             restartEndpoint = if (reason == DisconnectReason.SETTINGS_RESTART) outgoingEndpoint else null,
+             settingsRestartUntilMs = if (reason == DisconnectReason.SETTINGS_RESTART)
+--- a/app/src/main/java/com/andrerinas/openheadunit/connection/projection/SocketProjectionConnection.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/connection/projection/SocketProjectionConnection.kt
+@@ -69,6 +69,9 @@
+ 
+     // Nearby exposes a synthetic loopback address for a remote phone. Retain the route on
+     // this connection object so a later attempted endpoint cannot change session ownership.
++    internal val isHeadUnitServer: Boolean
++        get() = !inbound && !singleMessage && port == 5277
++
+     internal val isLoopbackPeer: Boolean
+         get() = !singleMessage && !LoopbackBindPolicy.needsNetworkBinding(ip)
+ 
+@@ -109,7 +112,11 @@
+ 
+                             // 1. Try synchronous scan of existing networks first (instant and reliable if connected)
+                             val networks = cm.allNetworks
++                            if (isHeadUnitServer) {
++                                wifiNetwork = com.andrerinas.openheadunit.tabruta.PhoneServer.networkFor(cm, ip)
++                            }
+                             for (net in networks) {
++                                if (wifiNetwork != null) break
+                                 val caps = cm.getNetworkCapabilities(net)
+                                 if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                                     wifiNetwork = net
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapTransport.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapTransport.kt
+@@ -1418,7 +1418,11 @@
+             AppLog.d("Handshake: Starting version request. TS: ${SystemClock.elapsedRealtime()}")
+             // The first two receive windows allow 2 s each; the last uses the remaining
+             // budget. Partial frames retain bytes without extending this overall deadline.
+-            val versionDeadline = SystemClock.elapsedRealtime() + HANDSHAKE_TIMEOUT_MS
++            // A server can accept TCP while Android Auto is still starting the car
++            // service. Give only that route extra time, with one VersionRequest per socket.
++            val openingMs = if ((connection as? SocketProjectionConnection)?.isHeadUnitServer == true)
++                15_000L else HANDSHAKE_TIMEOUT_MS
++            val versionDeadline = SystemClock.elapsedRealtime() + openingMs
+             val versionRequests = HandshakeMessagePolicy.versionRequests(isUsb)
+             AppLog.i("Handshake: GAL request=$requested${openingPlan.logSuffix}")
+             while (attempt < versionRequests && !retired()) {
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/MainActivity.kt
+@@ -1454,7 +1454,9 @@
+                 // TabRuta owns the retry UI for these network failures. Do not route a tap to
+                 // the upstream static MAC editor, including a stale banner from version 1.0.
+                 standing = ConnectionIssues.standing(this).filterNot {
+-                    it.issue in com.andrerinas.openheadunit.tabruta.WirelessPolicy.handled
++                    it.issue in com.andrerinas.openheadunit.tabruta.WirelessPolicy.handled ||
++                        it.issue == ConnectionIssue.HEADUNIT_SERVER_NOT_ANSWERING ||
++                        it.issue == ConnectionIssue.AA_LACKS_PROJECTION_ROLE
+                 },
+                 dismissedAtEpochMs = settings.connectionIssueDismissedAtEpochMs,
+                 sessionConnected = App.provide(this).commManager.isConnected,

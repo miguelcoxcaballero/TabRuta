@@ -90,6 +90,47 @@ class ChargeServiceTest {
         assertFalse(TabletExecution.admit(app, old))
     }
 
+    @Test fun managedServerFollowsIgnitionAndDoesNotCycleOnBriefPowerLoss() = monitor(false) {
+        val menu = MenuFixture()
+        app.androidAutoFixture()
+        TabletProfile.accept(app, App.provide(app).settings)
+        advance(ChargePhase.GRACE_MS + 100)
+        TabletExecution.select(app, true)
+        ServerControl.bind(menu)
+        ServerControl.enable(app)
+        try {
+            cable(true)
+            cable(true)
+            assertEquals(listOf(ServerAction.START), menu.actions)
+            advance(260)
+            val original = requireNotNull(TabletExecution.command(app))
+            cable(false, 2_700L)
+            cable(true)
+            advance(800L)
+            assertEquals(listOf(ServerAction.START), menu.actions)
+            assertTrue(TabletExecution.admit(app, original))
+            cable(false, 2_999L)
+            assertEquals(ChargePhase.GRACE, phase)
+            assertEquals(listOf(ServerAction.START), menu.actions)
+            advance(1)
+            assertEquals(ChargePhase.PARKED, phase)
+            assertTrue(ServerControl.stopping)
+            advance(400)
+            assertEquals(listOf(ServerAction.START, ServerAction.STOP), menu.actions)
+            assertFalse(ServerControl.owned(app))
+            advance(3600_000)
+            assertEquals(2, menu.actions.size)
+            cable(true)
+            assertEquals(listOf(ServerAction.START, ServerAction.STOP, ServerAction.START), menu.actions)
+            assertFalse(TabletExecution.admit(app, original))
+        } finally {
+            TabletExecution.reset()
+            advance(400)
+            ServerControl.disable(app)
+            ServerControl.unbind(menu)
+        }
+    }
+
     @Test fun nativePowerWithNoGoogleAppLeavesThePhoneAndSettingsAlone() = monitor(false) {
         TabletProfile.accept(app, App.provide(app).settings)
         advance(ChargePhase.GRACE_MS + 100)

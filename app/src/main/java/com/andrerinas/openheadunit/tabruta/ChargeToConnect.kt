@@ -139,6 +139,7 @@ internal object ChargeToConnect {
         if (next != ChargePhase.GRACE) prefs(ctx).edit().putBoolean(PARKED, next.waiting).apply()
         home?.get()?.let { configureScreen(it.window) }
         if (next.waiting) {
+            PhoneServer.cancel()
             TabletExecution.reset()
             pendingRestart = false
             receiverRequest = -1L

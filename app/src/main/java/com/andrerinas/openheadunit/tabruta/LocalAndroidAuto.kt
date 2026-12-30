@@ -36,6 +36,10 @@ internal object LocalAndroidAuto {
             if (!TabletExecution.current(token) || service.isStopping || !TabletExecution.local(service) ||
                 ChargeToConnect.blocked(service)) throw CancellationException("Local launch retired")
         }
+        // A rapid manual reconnect can arrive during the old receiver's ByeBye.
+        // Wait before Socket.connect(), not just before publishing the new socket.
+        comm.awaitDisconnectComplete()
+        checkOwner()
         var refused = false
         var timedOut = false
         for (pause in retryDelays) {
@@ -96,11 +100,19 @@ internal enum class LocalProblem(val title: String, val explanation: String) {
         "Actívalo en los ajustes de Android Auto o usa el móvil."),
     BLOCKED("Android bloqueó el acceso local",
         "Usa Android Auto desde el móvil."),
-    NO_RESPONSE("El servidor no responde",
-        "Comprueba que el servidor de Google sigue activo."),
+    NO_RESPONSE("Android Auto tardó demasiado",
+        "No se pudo abrir la conexión en esta tablet."),
+    SILENT("Android Auto no inició la proyección",
+        "El servidor de esta tablet aceptó la conexión dos veces, pero no respondió. Revisa los ajustes de Android Auto."),
+    MENU("Revisa el menú de Android Auto",
+        "Activa las opciones de desarrollador en esta tablet y comprueba que aparece «Iniciar servidor»."),
+    ACCESS("Falta el permiso de Accesibilidad",
+        "Activa «TabRuta · Servidor de Android Auto» en esta tablet o inicia el servidor a mano."),
+    LOCKED("Desbloquea la tablet",
+        "TabRuta necesita ver el menú de Android Auto para gestionar el servidor."),
     UNREACHABLE("Conexión local no disponible",
         "Puedes usar la proyección desde el móvil."),
-    SESSION("El servidor respondió sin iniciar la proyección",
+    SESSION("No se completó la proyección local",
         "Comprueba que se puedan añadir coches y que la tablet permita la proyección."),
     ROLE("Faltan permisos de proyección",
         "Esta tablet puede requerir Android Auto de fábrica. Puedes usar el móvil.")

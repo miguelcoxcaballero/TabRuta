@@ -117,7 +117,8 @@ internal class TabletOptions(
         body.addView(section("Al encender el coche"))
         val target = when {
             TabletExecution.local(s) -> Action(R.drawable.ruta_tablet, "Proyección local",
-                "Requiere el servidor de Android Auto", home.onExecution).view
+                if (ServerControl.ready(ctx)) "Servidor automático activado" else "Configurar el servidor de Android Auto",
+                home.onExecution).view
             WirelessSession.hasReturnTarget(ctx) -> Action(R.drawable.ruta_phone, "Último móvil conectado",
                 "Bluetooth y Wi-Fi") { home.showConnection() }.view
             ChargeToConnect.blocked(ctx) -> note("Al volver la corriente, vincula el móvil en Sin cables.")
@@ -135,6 +136,7 @@ internal class TabletOptions(
         body.addView(textButton("Cómo funciona") {
             info("Conectar al cargar", "Usa una toma que se apague con el contacto y deja TabRuta abierta. Tras salir o reiniciar, ábrela de nuevo.\n\n" +
                 "Al recibir corriente, toca el fondo negro para ver el progreso sin interrumpir la conexión.\n\n" +
+                "Con «Servidor automático», la pantalla espera unos segundos a que Android Auto pare el servidor.\n\n" +
                 "Sin permiso de bloqueo, Android decide cuándo apagar la pantalla. Si usas un PIN, tendrás que desbloquear la tablet.")
         }, lp(WRAP))
         home.showSection(Destination.POWER, body)
@@ -289,7 +291,7 @@ internal class TabletOptions(
                 present(MaterialAlertDialogBuilder(ctx).setTitle("Servidor del móvil")
                     .setMessage("Conecta los dos dispositivos a la misma red privada.\n\n" +
                         "En Android Auto del móvil, toca diez veces «Versión» y abre ⋮ → Iniciar servidor de la unidad principal.\n\n" +
-                        "Añade la IP del móvil. Detén el servidor al terminar.")
+                        "Añade la IP del móvil y detén el servidor al terminar. «Sin cables» funciona con el servidor apagado.")
                     .setPositiveButton("Abrir lista") { _, _ -> server() }.setNegativeButton("Volver", null))
             }
         )
@@ -323,7 +325,7 @@ internal class TabletOptions(
                     "Pulsa Por USB, desbloquea el móvil y acepta los avisos en ambos dispositivos.")
             },
             action(R.drawable.ruta_tablet, "Proyección local") {
-                info("Proyección local", "Elige Conexión → Esta tablet. Necesitas Android Auto de Google y su servidor activo en la tablet. Algunas tablets requieren que venga preinstalado.")
+                info("Proyección local", "En Conexión → Esta tablet, activa las opciones de desarrollador de Android Auto y elige Servidor automático para iniciarlo y pararlo al proyectar. Requiere Accesibilidad y la pantalla desbloqueada. Algunas tablets necesitan Android Auto de fábrica.")
             },
             action(R.drawable.ruta_quality, "Calidad y bordes de la imagen") {
                 info("Calidad y bordes de la imagen", "Si el móvil se calienta, prueba 720p. Los FPS de entrada indican lo que envía el móvil y los de salida lo que dibuja la tablet.\n\n" +
@@ -372,7 +374,13 @@ internal class TabletOptions(
                 TabletExecution.stage.value == TabletExecution.Stage.LIVE else app.commManager.isConnected),
             StreamBorders.diagnostics(ctx),
             ProjectionMeter.diagnostics() + if (TabletExecution.local(s)) {
-                TabletExecution.problem?.let { "\nProyección local · " + it.title }.orEmpty()
+                "\nServidor automático · " + when {
+                    ServerControl.stopping -> "apagando"
+                    !ServerControl.enabled(ctx) -> "desactivado"
+                    !ServerControl.ready(ctx) -> "falta Accesibilidad"
+                    ServerControl.owned(ctx) -> "apagado pendiente"
+                    else -> "activado"
+                } + TabletExecution.problem?.let { "\nProyección local · " + it.title }.orEmpty()
             } else WirelessSession.diagnostics()
         ).joinToString("\n")
         present(MaterialAlertDialogBuilder(ctx).setTitle("Diagnóstico local").setMessage(copy)

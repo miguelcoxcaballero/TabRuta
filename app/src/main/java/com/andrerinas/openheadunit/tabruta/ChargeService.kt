@@ -32,6 +32,7 @@ internal class ChargeService : Service() {
     private var hold: PowerManager.WakeLock? = null
     private var armed = false
     private var tapRequired = false
+    private var lockTicket = 0L
     private val phase get() = ChargeToConnect.phase.value
     private val manager get() = getSystemService(NotificationManager::class.java)
     private val confirmLoss = Runnable {
@@ -111,6 +112,7 @@ internal class ChargeService : Service() {
     private fun move(next: ChargePhase) {
         val old = phase
         if (old == next) return
+        lockTicket++
         Log.i(TAG, "External power · $old → $next")
         val returning = old == ChargePhase.PARKED ||
             old == ChargePhase.OFF && ChargeToConnect.parkedBefore(this)
@@ -137,9 +139,15 @@ internal class ChargeService : Service() {
                     ChargeToConnect.plugged(this) == false && ScreenPower.isInteractive(this) == true) {
                     // A manual wake while parked must always let the user reach settings.
                     if (ScreenPower.hasLockGrant(this)) {
-                        ChargeLaunch.reset(asleep = true)
-                        if (runCatching { ScreenPower.turnOff(this) }.getOrDefault(false) != true) {
-                            ChargeLaunch.manualWake()
+                        val trip = ++lockTicket
+                        ServerControl.afterStop {
+                            if (armed && trip == lockTicket && phase == ChargePhase.PARKED &&
+                                ChargeToConnect.plugged(this) == false && ScreenPower.isInteractive(this) == true) {
+                                ChargeLaunch.reset(asleep = true)
+                                if (runCatching { ScreenPower.turnOff(this) }.getOrDefault(false) != true) {
+                                    ChargeLaunch.manualWake()
+                                }
+                            }
                         }
                     }
                 }
