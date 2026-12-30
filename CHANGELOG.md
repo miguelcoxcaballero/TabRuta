@@ -1,3 +1,11 @@
+# TabRuta 1.1.3
+
+- Permite instalar TabRuta en tablets ARM64 con Android 10, incluidas las Galaxy Tab S5e Wi-Fi y LTE.
+- En Android 10 usa el nombre Bluetooth del móvil, mide la ventana desde la vista y deja que Android gestione la frecuencia de la pantalla.
+- Adapta el servicio de micrófono a Android 10 y respeta tanto el permiso de grabación como el ajuste de voz.
+- Da prioridad al servicio de conexión antes de abrir la comprobación automática de actualizaciones durante el arranque.
+- Conserva el perfil inicial de 720p a 60 fps de la S5e y los ajustes de instalaciones anteriores.
+
 # TabRuta 1.1.2
 
 - Abre el servicio Bluetooth de Android Auto antes del de manos libres y espera a tenerlo disponible para contactar con el teléfono.

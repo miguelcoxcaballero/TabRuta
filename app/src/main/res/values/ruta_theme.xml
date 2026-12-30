@@ -29,9 +29,8 @@
         <item name="buttonBarNegativeButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
         <item name="buttonBarNeutralButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
     </style>
-    <style name="Theme.TabRuta.Splash" parent="SplashTheme">
-        <item name="android:windowSplashScreenBackground">@color/ruta_surface</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ruta_icon</item>
+    <style name="Theme.TabRuta.Splash" parent="Theme.TabRuta.SplashBase" />
+    <style name="Theme.TabRuta.SplashBase" parent="SplashTheme">
         <item name="android:statusBarColor">@color/ruta_surface</item>
         <item name="android:navigationBarColor">@color/ruta_surface</item>
     </style>

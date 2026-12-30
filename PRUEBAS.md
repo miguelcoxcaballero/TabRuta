@@ -1,11 +1,42 @@
-# Comprobación de TabRuta 1.1.2
+# Comprobación de TabRuta 1.1.3
 
 TabRuta es un receptor experimental. El teléfono ejecuta Android Auto.
-La compatibilidad completa requiere una prueba con una Galaxy Tab S8 y el móvil
+La compatibilidad completa requiere una prueba con la tablet y el móvil
 que vayas a utilizar. Las pruebas de software no miden el alcance de la radio,
 la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
 
-## Resultados de la versión 1.1.2
+## Android 10 en la Galaxy Tab S5e
+
+La APK 1.1.2 exigía Android 11 (API 30). La 1.1.3 admite Android 10 (API 29)
+y conserva el identificador de aplicación y la firma de las versiones anteriores.
+Si aparece un error al analizar el paquete en una S5e con Android 10, abre
+`TabRuta-1.1.3.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.3).
+Falta validar la conexión inalámbrica, el sonido y la proyección en una S5e física.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Aplicación y motor | 1.075 pruebas de JUnit superadas en 79 clases, sin omisiones. Incluyen el inicio, la lista de móviles, los permisos, la pantalla, la red local y la comprobación de actualizaciones en Android 10 simulado. |
+| Lector de paquetes de Android 10 | En el emulador, `PackageManager.getPackageArchiveInfo` rechazó la APK 1.1.2 descargada de GitHub. Sus 22.480.200 bytes y su SHA-256 coincidían con el catálogo publicado. El mismo lector aceptó la APK de distribución 1.1.3 (22.513.268 bytes), identificó la API mínima 29, la versión 5 y el certificado esperado. |
+| Instalación en Android 10 | Se instaló y se abrió la compilación de depuración x86_64 de TabRuta 1.1.3 en un emulador con Android 10. Se comprobó que Conexión, Pantalla, Ayuda y Diagnóstico local se abren a 1024 × 640 y mantienen el servicio de conexión en primer plano. Se guardó la selección de 720p y se comprobó que «Sin cables» abre la solicitud de ubicación de Android 10. La APK de distribución es ARM64 y requiere una tablet de esa arquitectura. |
+| APK de distribución | Se verificó la firma con `apksigner` tanto para API 29 como para todas las versiones declaradas. Los 764 símbolos externos requeridos por las 10 bibliotecas ARM64 se encontraron en la APK o en las bibliotecas del NDK para Android 10. Se comprobó la alineación para páginas de 16 KB. |
+| Red local y micrófono | 13 pruebas específicas superadas. Se comprueba que la reserva de red de Android 10 usa `WifiConfiguration` y se libera al cerrar. El servicio de audio respeta el permiso y el ajuste de voz sin solicitar un tipo de servicio introducido en Android 11. |
+| Comprobaciones automáticas | En el primer ensayo en frío, la carga de WebView retrasó el servicio de conexión hasta que Android cerró la aplicación. Tras la corrección, el servicio se inició antes de WebView y se mantuvo activo durante la navegación. Se prueba que el actualizador cede el turno al servicio, cancela las esperas al vincular y sigue disponible si el servicio no arranca. |
+| Empaquetado y publicación simulada | 13 pruebas de Python superadas en un repositorio local. |
+| Página de descarga | Se comprobaron nueve anchos en Chromium y el acceso a la guía sin JavaScript. |
+
+En la imagen AOSP de Android 10 probada, `getPackageArchiveInfo` con solo
+`GET_SIGNING_CERTIFICATES` devuelve el paquete pero deja `signingInfo` vacío.
+Al solicitar también `GET_SIGNATURES`, el lector devuelve un certificado con la
+misma huella que `apksigner`. Este comportamiento puede impedir la verificación
+de una descarga en el actualizador integrado. La instalación manual desde
+GitHub Releases usa el instalador del sistema y su comprobación de firma.
+
+El emulador usa WebView 74. Esta versión no puede ejecutar el JavaScript del
+panel de actualizaciones. Si el panel queda vacío, actualiza **Android System
+WebView** desde Google Play o usa la página de la versión en GitHub. Este
+componente se carga después del servicio de conexión en el arranque comprobado.
+
+## Resultados anteriores de la versión 1.1.2
 
 | Comprobación | Resultado |
 | --- | --- |
@@ -14,21 +45,21 @@ la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
 | APK de distribución | Firma v3 comprobada con `apksigner`. Las 10 bibliotecas ARM64 y el paquete superaron las comprobaciones de alineación para páginas de 16 KB. |
 | Emulador de Android 15, versión anterior | En la versión 1.1.0 se actualizó la 1.0.0 de depuración x86_64. Se verificaron el inicio, el diálogo de ubicación, la búsqueda de teléfonos y el acceso a Ayuda a 1280 × 800. |
 | Inhouse Services Updater | El verificador confirmó los 26 archivos de la revisión fijada. Pasaron 28 pruebas de JavaScript y 39 de Python del repositorio original. Se probó la interfaz extraída de la APK en Chromium con catálogos y puente nativo simulados. |
-| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.2) sin desinstalar la anterior. |
+| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.3) sin desinstalar la anterior. |
 | Empaquetado y publicación simulada | 13 pruebas superadas con Python y Git local. |
 | Interfaz web | 9 anchos de pantalla probados en Chromium, con navegación por teclado y comprobaciones en modo oscuro. |
 | Galaxy Tab S8 y teléfono | Falta comprobar la proyección, el sonido y las llamadas con ambos dispositivos físicos. |
 
 La huella SHA-256 del certificado de firma de esta distribución es
 `19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2`.
-Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.2.apk`.
+Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.3.apk`.
 La huella del archivo, que cambia con cada compilación, figura en la web
 de descarga y en `SHA256SUMS.txt`.
 
 ## Qué se comprueba por software
 
 - Las [capturas de inicio](docs/assets/inicio.webp), [ejemplo de móviles](docs/assets/moviles.webp), [solo llamadas](docs/assets/llamadas.webp), [espera de Wi-Fi](docs/assets/enlace.webp), [pantalla](docs/assets/pantalla.webp), [audio](docs/assets/audio.webp), [ayuda](docs/assets/ayuda.webp) y [tema oscuro](docs/assets/noche.webp) se generan con las vistas Android del proyecto en una ventana simulada de 2560 × 1600 px. La ilustración de los dos dispositivos es un recurso vectorial local.
-- Robolectric comprueba el inicio y los permisos en Android 11, 15 y 16. Se prueban la vuelta desde los ajustes, los permisos opcionales, los controles de calidad y audio, la licencia sin conexión y una ventana estrecha de 320 dp. En Android 11 la prueba reproduce la concesión del permiso de firma propio que AndroidX requiere para registrar un receptor privado.
+- Robolectric comprueba el inicio y los permisos en Android 10, 11, 15 y 16. Se prueban la vuelta desde los ajustes, los permisos opcionales, los controles de calidad y audio, la licencia sin conexión y una ventana estrecha de 320 dp. En Android 10 y 11 la prueba reproduce la concesión del permiso de firma propio que AndroidX requiere para registrar un receptor privado.
 - El modo a pantalla completa calcula los márgenes del vídeo y la relación de aspecto. Las pruebas comprueban 748 puntos táctiles, incluidas las esquinas, en cuatro formatos de vídeo. También se ensaya la rotación.
 - Los perfiles solicitan vídeo H.265 o H.264. La selección automática considera la capacidad del decodificador y el tamaño de la ventana.
 - El receptor distingue música, indicaciones, sonido del sistema y micrófono. Las pruebas cubren el anuncio de canales, las colas de reproducción, el foco de audio y los permisos.
@@ -52,7 +83,7 @@ python3 scripts/comprobar_apk.py app/build/outputs/apk/release/app-release.apk
 ```
 
 El tercer comando requiere una APK firmada. Comprueba el identificador de
-paquete, la versión, el lanzador, los permisos, avisos de licencia, la firma,
+paquete, la versión, el lanzador, los permisos, avisos de licencia, la firma general y para API 29,
 la arquitectura ARM64, la integridad del ZIP y la alineación de los segmentos
 ELF para páginas de 16 KB. El verificador de distribución exige el mismo certificado que la versión
 1.0.0. Una compilación local con otra firma se puede probar por separado.

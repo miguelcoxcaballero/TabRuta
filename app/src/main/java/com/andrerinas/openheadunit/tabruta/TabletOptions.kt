@@ -104,7 +104,7 @@ internal class TabletOptions(
 
     fun screen() {
         silence()
-        val bounds = host.requireActivity().windowManager.currentWindowMetrics.bounds
+        val bounds = TabletMetrics.windowBounds(host.requireActivity())
         val body = ui.page("Pantalla")
         val actual = if (app.commManager.isConnected) {
             " · Vídeo de ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
@@ -262,7 +262,7 @@ internal class TabletOptions(
         val near = TabletProfile.requiredRadioPermissions(Build.VERSION.SDK_INT).all {
             ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED
         }
-        val screen = host.requireActivity().windowManager.currentWindowMetrics.bounds
+        val screen = TabletMetrics.windowBounds(host.requireActivity())
         val audio = ctx.getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
         fun yes(value: Boolean) = if (value) "sí" else "no"
         val copy = listOf(

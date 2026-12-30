@@ -1,5 +1,6 @@
 package com.andrerinas.openheadunit.tabruta
 
+import android.os.Build
 import android.view.Surface
 import kotlin.math.roundToInt
 
@@ -83,11 +84,12 @@ internal object ProjectionMeter {
     fun configure(surface: Surface, direct: Boolean, width: Int, height: Int, fps: Int, name: String) {
         decoder = name
         format = "$width × $height · $fps fps negociados"
-        if (direct && fps > 0) {
+        // Android 10 supports the stream itself, but has no per-surface rate hint.
+        if (direct && fps > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Match the projected stream. Leave refresh selection to Android if changing
             // the mode would blank the display, or if the surface has just been retired.
             try {
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     surface.setFrameRate(fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
                         Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
                 } else {

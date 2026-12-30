@@ -191,7 +191,7 @@ internal object WirelessSession {
             app.commManager.isBusy, service.userExitedAA || service.wirelessCancelledByUser()
         ) ?: return null
         val device = devices[address] ?: return null
-        val label = runCatching { device.alias ?: device.name }.getOrNull().orEmpty()
+        val label = runCatching { device.phoneLabel() }.getOrNull().orEmpty()
         return PhoneItem(address, label, true, proven = true)
     }
 

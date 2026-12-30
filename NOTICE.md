@@ -1,6 +1,6 @@
 # Créditos y licencias
 
-TabRuta 1.1.2 es una adaptación independiente del 29 de diciembre de 2026.
+TabRuta 1.1.3 es una adaptación independiente del 30 de diciembre de 2026.
 Se distribuye con el código fuente bajo GNU AGPL v3 y sin garantía. Consulta
 [LICENSE](LICENSE) y el [aviso de Michael A. Reid](COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt).
 
@@ -13,8 +13,9 @@ Se distribuye con el código fuente bajo GNU AGPL v3 y sin garantía. Consulta
 - La aplicación y la web usan subconjuntos locales de [Google Sans](https://github.com/google/fonts/tree/main/ofl/googlesans), © 2025 The Google Sans Project Authors, [SIL Open Font License 1.1](docs/assets/FONT-LICENSE.txt). Los textos del sistema Android usan su tipografía predeterminada.
 - Los iconos de interfaz proceden de [Material Symbols Rounded](https://github.com/google/material-design-icons/tree/master/symbols/android) de Google, con [licencia Apache 2.0](docs/assets/ICONS-LICENSE.txt). Se integran como recursos de Android y símbolos SVG. El icono de TabRuta y la ilustración de conexión se dibujaron para este proyecto.
 
-TabRuta añade la interfaz, el perfil para la Galaxy Tab S8, la gestión de permisos
-por función, el diagnóstico, las pruebas, el proceso de distribución y la web.
+TabRuta añade la interfaz, los perfiles para las Galaxy Tab S8, S5e y S6 Lite,
+la compatibilidad con Android 10, la gestión de permisos por función,
+el diagnóstico, las pruebas, el proceso de distribución y la web.
 Los cambios al código de Open Headunit están en `patches/` y
 `scripts/prepare_engine.py`. El paquete de fuentes incluye los archivos originales
 del motor, de libusb y de FFmpeg, sin modificar y con las huellas comprobadas.

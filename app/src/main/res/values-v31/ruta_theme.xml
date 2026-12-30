@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.TabRuta.Splash" parent="Theme.TabRuta.SplashBase">
+        <item name="android:windowSplashScreenBackground">@color/ruta_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ruta_icon</item>
+    </style>
+</resources>

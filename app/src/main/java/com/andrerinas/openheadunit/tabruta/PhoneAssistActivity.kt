@@ -111,7 +111,7 @@ class PhoneAssistActivity : AppCompatActivity() {
                                 BluetoothClass.Device.Major.PERIPHERAL, BluetoothClass.Device.Major.HEALTH)
                     }.sortedByDescending { it.name?.contains("Tab", ignoreCase = true) == true } }.getOrDefault(emptyList())
                     for (device in tablets) {
-                        val name = runCatching { device.alias ?: device.name }.getOrNull() ?: "Tablet · ${device.address.takeLast(5)}"
+                        val name = runCatching { device.phoneLabel() }.getOrNull() ?: "Tablet · ${device.address.takeLast(5)}"
                         content.addView(Action(R.drawable.ruta_tablet, name, "Confirmar la red de esta tablet") {
                             send(device)
                         }.view, lp())

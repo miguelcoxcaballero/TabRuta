@@ -54,7 +54,8 @@ async function check(browser, url, width) {
       ).size,
     })), {width, images: true, anchors: [], ids: true});
     assert.equal(await page.locator("#apk").getAttribute("href"),
-      "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.2/TabRuta-1.1.2.apk");
+      "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.3/TabRuta-1.1.3.apk");
+    assert.equal(await page.locator(".specs dd").nth(2).textContent(), "Android 10+");
     assert.match(await page.locator("#size").textContent(), /^\d+,\d MB$/);
     assert(await page.locator("nav a[href='#guia']").isVisible());
     assert.equal(await page.locator(".capture img").count(), 6);

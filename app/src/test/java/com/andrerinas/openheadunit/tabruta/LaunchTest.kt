@@ -13,12 +13,17 @@ import android.widget.CompoundButton
 import android.widget.RadioButton
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.FragmentActivity
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.main.MainActivity
 import com.andrerinas.openheadunit.utils.Settings
+import com.inhouse.services.updater.NativeUpdates
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -28,7 +33,7 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 
-/** On Android 11 the package installer grants the AndroidX permission declared with
+/** On Android 10 and 11 the package installer grants the AndroidX permission declared with
  * signature protection. Robolectric does not grant own-package signature permissions. */
 @org.robolectric.annotation.Implements(App::class, maxSdk = 32, isInAndroidSdk = false)
 class SignedApplicationShadow : org.robolectric.shadows.ShadowApplication() {
@@ -83,6 +88,52 @@ class LaunchTest {
             assertTrue(screen.isShown)
             assertFalse(owner.isFinishing)
             block(owner, screen, App.provide(owner).settings)
+        }
+    }
+
+    @Test @Config(sdk = [29, 35])
+    fun coldUpdateCheckYieldsToServiceStartAndCancelsDuringPairing() {
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val host = mock<NativeUpdates>()
+            var ready = false
+            val updates = TabletUpdates(activity, host) { ready }
+            val main = shadowOf(Looper.getMainLooper())
+            updates.onResume(activity)
+            main.idleFor(Duration.ofSeconds(3))
+            verify(host, never()).onResumed(activity)
+            updates.idle(false)
+            ready = true
+            main.idleFor(Duration.ofSeconds(4))
+            verify(host, never()).onResumed(activity)
+            updates.idle(true)
+            ready = false
+            main.idleFor(Duration.ofSeconds(3))
+            verify(host, never()).onResumed(activity)
+            ready = true
+            main.idleFor(Duration.ofSeconds(3))
+            verify(host).onResumed(activity)
+            updates.onPause(activity)
+            updates.onDestroy(activity)
+        }
+    }
+
+    @Test @Config(sdk = [29])
+    fun missingServiceDoesNotPermanentlyBlockUpdates() {
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val host = mock<NativeUpdates>()
+            val updates = TabletUpdates(activity, host) { false }
+            val main = shadowOf(Looper.getMainLooper())
+            updates.onResume(activity)
+            main.idleFor(Duration.ofSeconds(3))
+            updates.onPause(activity)
+            main.idleFor(Duration.ofSeconds(20))
+            verify(host, never()).onResumed(activity)
+            updates.onResume(activity)
+            main.idleFor(Duration.ofSeconds(20))
+            verify(host).onResumed(activity)
+            updates.onDestroy(activity)
         }
     }
 
@@ -164,7 +215,8 @@ class LaunchTest {
         assertTrue(home.label("Por USB").isShown)
     }
 
-    @Test fun inhouseSettingsStartOnlyThePrivateApplicationActivity() = withLauncher { owner, home, _ ->
+    @Test @Config(sdk = [29, 35])
+    fun inhouseSettingsStartOnlyThePrivateApplicationActivity() = withLauncher { owner, home, _ ->
         home.press("Ayuda")
         home.press("Actualizaciones")
         val intent = shadowOf(owner).nextStartedActivity
@@ -176,8 +228,37 @@ class LaunchTest {
         assertTrue(provider.grantUriPermissions)
     }
 
+    @Test @Config(sdk = [29])
+    fun android10ShowsDisplayAndDiagnosticsAndStartsDirectVideoWithoutARateHint() =
+        withLauncher { owner, home, settings ->
+            val bounds = TabletMetrics.windowBounds(owner)
+            assertTrue(bounds.width() > 0 && bounds.height() > 0)
+            val windowSize = "Ventana de ${bounds.width()} × ${bounds.height()} px"
+            home.press("Pantalla")
+            assertTrue(home.label(windowSize).isShown)
+            home.press("Menos consumo · 720p · 60 fps")
+            assertEquals(Picture.COOL, Picture.current(settings))
+            val texture = android.graphics.SurfaceTexture(0)
+            val surface = android.view.Surface(texture)
+            try {
+                ProjectionMeter.begin()
+                ProjectionMeter.configure(surface, true, 1280, 720, 60, "test.decoder")
+                home.press("Ayuda")
+                home.press("Diagnóstico y permisos")
+                val info = dialog().content().all().filterIsInstance<TextView>().joinToString { it.text }
+                assertTrue(info.contains(windowSize))
+                assertTrue(info.contains("1280 × 720 · 60 fps"))
+                assertTrue(info.contains("test.decoder"))
+                choose(AlertDialog.BUTTON_NEGATIVE)
+            } finally {
+                ProjectionMeter.finish()
+                surface.release()
+                texture.release()
+            }
+        }
+
     @Suppress("DEPRECATION")
-    @Test @Config(sdk = [30, 35, 36])
+    @Test @Config(sdk = [29, 30, 35, 36])
     fun listARealBondAndFilterAudioBeforeStartingWireless() = withLauncher { owner, home, settings ->
         TabletProfile.accept(owner, settings)
         val permissions = TabletProfile.permissions(owner, settings, Link.WIRELESS)
@@ -216,7 +297,7 @@ class LaunchTest {
         assertEquals(LinkStep.IDLE, WirelessSession.state.value.step)
     }
 
-    @Test @Config(sdk = [30, 36], qualifiers = "es-rES-sw384dp-w384dp-h812dp-port-xhdpi")
+    @Test @Config(sdk = [29, 30, 36], qualifiers = "es-rES-sw384dp-w384dp-h812dp-port-xhdpi")
     fun phoneHelperShowsActionsBeforeGrantAndWhileAwaitingTheTablet() {
         Robolectric.buildActivity(PhoneAssistActivity::class.java).setup().use { controller ->
             val owner = controller.get()

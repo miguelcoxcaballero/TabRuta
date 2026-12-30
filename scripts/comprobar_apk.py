@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprueba la firma y los requisitos de instalación del APK de la Galaxy Tab S8."""
+"""Comprueba la firma y los requisitos de instalación de la APK para tablets ARM64."""
 import argparse
 import hashlib
 import json
@@ -41,10 +41,12 @@ def check(apk):
     signing = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})$", cert, re.M)
     require(signing == ["19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2"],
             "La firma no permite actualizar TabRuta 1.0.0")
+    # Check the Android 10 verifier independently of later APK signature schemes.
+    tool("apksigner", "verify", "--min-sdk-version", "29", "--max-sdk-version", "29", str(apk))
     tool("zipalign", "-c", "-P", "16", "4", str(apk))
     info = tool("aapt", "dump", "badging", str(apk))
-    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='4' versionName='1.1.2'",
-                  "sdkVersion:'30'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
+    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='5' versionName='1.1.3'",
+                  "sdkVersion:'29'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
                   "launchable-activity: name='com.andrerinas.openheadunit.main.MainActivity'",
                   "native-code: 'arm64-v8a'"]:
         require(label in info, f"Falta {label} en la APK")
@@ -86,7 +88,7 @@ def check(apk):
         for entry in native:
             require(entry.startswith("lib/arm64-v8a/"), f"ABI inesperada en {entry}")
             check_so(entry, archive.read(entry))
-    print("TabRuta 1.1.2 · Android 11+ · ARM64 · distribución firmada")
+    print("TabRuta 1.1.3 · Android 10+ · ARM64 · distribución firmada")
     print(f"{len(native)} bibliotecas nativas. Segmentos y archivo alineados para 16 KB.")
     print(next(line for line in cert.splitlines() if "certificate SHA-256 digest" in line))
     print(hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name)

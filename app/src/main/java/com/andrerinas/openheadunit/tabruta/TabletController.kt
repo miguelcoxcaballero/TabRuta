@@ -225,7 +225,7 @@ class TabletController(
                 "Configura la tablet con el vehículo parado",
                 "Fíjala sin tapar la vista y respeta las normas de circulación. TabRuta es un receptor independiente, sin certificación de Google.\n\n" +
                     (if (link != Link.WIRELESS) "" else if (Build.VERSION.SDK_INT < 31)
-                        "Android 11 pide ubicación precisa para buscar el móvil y crear la red Wi-Fi. TabRuta no consulta tu posición GPS.\n\n"
+                        "Android pide ubicación precisa para buscar el móvil y crear la red Wi-Fi. TabRuta no consulta tu posición GPS.\n\n"
                     else "Dispositivos cercanos permite vincular el móvil. Android puede pedir ubicación precisa para reconocer la red Wi-Fi. TabRuta no consulta tu posición GPS.\n\n") +
                     "El micrófono y las notificaciones son opcionales.",
                 "Aceptar y continuar"

@@ -13,6 +13,15 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 
+/** Android 10 exposes the Bluetooth name but has no public alias API. */
+@SuppressLint("MissingPermission")
+internal fun BluetoothDevice.phoneLabel(bonded: Boolean = true, foundName: String? = null): String? {
+    if (bonded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        alias?.takeIf(String::isNotBlank)?.let { return it }
+    }
+    return foundName?.takeIf(String::isNotBlank) ?: name
+}
+
 /** Only exists during a user-initiated pairing screen. No background Bluetooth discovery. */
 @SuppressLint("MissingPermission")
 internal class BluetoothPhones(
@@ -167,8 +176,7 @@ internal class BluetoothPhones(
         d: BluetoothDevice, bonded: Boolean, foundName: String? = null, foundClass: BluetoothClass? = null
     ): PhoneItem {
         val c = foundClass ?: d.bluetoothClass
-        val name = (if (bonded) d.alias else null)?.takeIf(String::isNotBlank)
-            ?: foundName?.takeIf(String::isNotBlank) ?: d.name.orEmpty()
+        val name = d.phoneLabel(bonded, foundName).orEmpty()
         return PhoneItem(d.address, name.filterNot { it.isISOControl() }.trim().take(80), bonded,
             c?.majorDeviceClass, c?.deviceClass, d.type,
             if (bonded) d.uuids.orEmpty().map { it.uuid.toString() } else emptyList(),

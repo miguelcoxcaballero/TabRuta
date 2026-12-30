@@ -32,7 +32,8 @@ class TabletHomeTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val ready = Home.Input(setOf(Home.Connection.USB), null, false, false, null, false)
 
-    @Test fun nonVisualContextStillFindsTheTabletDisplay() {
+    @Test @Config(sdk = [29, 35])
+    fun nonVisualContextStillFindsTheTabletDisplay() {
         val localized = context.createConfigurationContext(context.resources.configuration)
         val result = android.util.DisplayMetrics()
         TabletMetrics.read(localized, result)
@@ -74,7 +75,7 @@ class TabletHomeTest {
         assertTrue(settings.showsUsb())
     }
 
-    @Test @Config(sdk = [30, 31, 36])
+    @Test @Config(sdk = [29, 30, 31, 36])
     fun firstUseRequestsOnlyThePermissionsForTheSelectedConnection() {
         val settings = Settings(context)
         TabletProfile.install(context, settings)

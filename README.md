@@ -1,11 +1,11 @@
 # TabRuta
 
-Receptor nativo y experimental de Android Auto para la **Samsung Galaxy Tab S8 de 11 pulgadas**.
+Receptor nativo y experimental de Android Auto para las **Samsung Galaxy Tab S8, S5e y S6 Lite**.
 Instala la APK en la tablet. El móvil ejecuta Android Auto y proyecta las apps
 compatibles. La tablet muestra el vídeo a pantalla completa, envía los toques
 y puede reproducir la música y las indicaciones.
 
-[TabRuta 1.1.2 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.2) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
+[TabRuta 1.1.3 en GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.3) · [Guía de GitHub Pages](https://miguelcoxcaballero.github.io/TabRuta/) · [Comprobaciones y límites](PRUEBAS.md)
 
 ![Inicio de TabRuta](docs/assets/inicio.webp)
 
@@ -18,15 +18,20 @@ publicada junto al APK antes de instalarlo. Si ya usas TabRuta,
 elige **Actualizar** sin desinstalar. Se conservan las preferencias de audio,
 los vínculos Bluetooth de Android y los perfiles elegidos manualmente.
 
-La APK requiere Android 11 o superior y un sistema ARM64. En la página de
-la versión, elige **TabRuta-1.1.2.apk**. Si el navegador integrado se queda
+La APK requiere Android 10 o superior y un sistema ARM64. En la página de
+la versión, elige **TabRuta-1.1.3.apk**. Si el navegador integrado se queda
 al 100 %, abre la página en Chrome o Samsung Internet. Solo se puede instalar
 el archivo cuando el navegador ha finalizado la descarga.
+
+**Si en la S5e ves «There was a problem while parsing the package»**, comprueba
+el nombre del archivo en Descargas. En Android 10 abre **TabRuta-1.1.3.apk**
+o una versión posterior compatible. La 1.1.2 requería Android 11.
+Si el error persiste, comprueba el tamaño y la huella de la descarga.
 
 | Tablet | Panel | Ajuste inicial de vídeo |
 | --- | --- | --- |
 | Galaxy Tab S8 de 11 pulgadas | 2560 × 1600 | 1080p |
-| Galaxy Tab S5e Wi-Fi SM-T720 con Android 11 | 2560 × 1600 | 720p |
+| Galaxy Tab S5e Wi-Fi SM-T720 y LTE SM-T725 con Android 10 u 11 | 2560 × 1600 | 720p |
 | Galaxy Tab S6 Lite de 2020, 2022 o 2024 | 2000 × 1200 | 720p |
 
 Los tres perfiles solicitan 60 fps. La tasa real depende del móvil y de la conexión.
@@ -116,7 +121,7 @@ los dos dispositivos. Para aprovechar el panel coloca la tablet en horizontal y
 maximiza TabRuta. Android 16 puede gestionar el giro en pantallas grandes. Las apps disponibles, el asistente y los mensajes dependen
 del móvil y de Android Auto. El audio de las llamadas puede quedarse en el móvil
 o pasar al coche si la tablet no ofrece un perfil manos libres Bluetooth compatible.
-No se ha comprobado el funcionamiento de extremo a extremo con una Tab S8 física.
+No se ha comprobado el funcionamiento de extremo a extremo con una S5e o S8 física.
 
 ### Enviar el sonido de la tablet al coche
 
@@ -151,8 +156,13 @@ La app comprueba si hay novedades al volver al inicio cuando no hay proyección
 ni vinculación. Puedes descargar la APK, aceptar el permiso de instalación si
 Android lo solicita y confirmar el cambio. La opción **Later** pospone los avisos
 automáticos 14 días. Para buscar manualmente, pulsa **Check for updates**.
-Si el panel se queda en blanco en Android 11, actualiza **Android System WebView**
+Si el panel se queda en blanco en Android 10 u 11, actualiza **Android System WebView**
 desde Google Play o instala la APK del enlace de GitHub Releases de esta guía.
+En algunas versiones de Android 10, el actualizador puede mostrar «The update
+signature could not be verified» porque el sistema no le devuelve el certificado
+del archivo. En ese caso descarga la APK de [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases),
+comprueba su SHA-256 y ábrela desde **Mis archivos → Descargas**. Si Android
+indica que las firmas son distintas, cancela la instalación y conserva la app anterior.
 
 - El canal inicial **B** recibe las versiones revisadas que el propietario autorice expresamente.
 - El canal **A** incluye las versiones de desarrollo y las de B. Exige aceptar el aviso y deslizar la confirmación. Cambiar de canal mantiene la instalación vigente.
@@ -177,7 +187,7 @@ La compilación usa el NDK para crear libusb a partir del código fuente.
 Las modificaciones de TabRuta se aplican en una copia de trabajo generada.
 Edita `app/src/` o los parches, ya que el motor se vuelve a generar al cambiarlos.
 
-El destino habitual es **arm64-v8a**, Android 11 o superior. Para probar en un
+El destino habitual es **arm64-v8a**, Android 10 o superior. Para probar en un
 emulador x86_64 usa `./gradlew -Pemulator :app:assembleDebug`.
 Los APK se generan en `app/build/outputs/apk/`. Las compilaciones de distribución
 quedan sin firmar si no se configuran las variables de entorno
@@ -202,13 +212,13 @@ Guarda los cambios en la rama `main` y elige una carpeta de salida vacía.
 ```sh
 python3 scripts/comprobar_apk.py app/build/outputs/apk/release/app-release.apk
 python3 -m unittest discover -s scripts -b
-python3 scripts/empaquetar.py ../entrega-1.1.2
+python3 scripts/empaquetar.py ../entrega-1.1.3
 ```
 
 El ZIP de publicación contiene un Git bundle, el instalador, las fuentes con el
 motor original, las huellas SHA-256 y un asistente para GitHub CLI. Al empaquetar
 se obtiene también el código de FFmpeg si falta en la caché. El asistente
-está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.2.
+está preparado para la cuenta `miguelcoxcaballero` y la versión 1.1.3.
 El comando manual de GitHub Actions `adjuntar.yml` comprueba la huella de
 `SHA256SUMS.txt` y la rama específica de la entrega antes de añadir los archivos
 a una versión que ya existe. Solo adjunta archivos ausentes. No sustituye una APK,

@@ -84,7 +84,7 @@ class PanelTest {
     }
 
     @Test fun requestsPreciseWifiVisibilityButCanPairWithoutItFromAndroid13() {
-        for (sdk in 30..36) {
+        for (sdk in 29..36) {
             val p = TabletProfile.wirelessPermissions(sdk)
             assertEquals(sdk >= 31, p.contains(Manifest.permission.BLUETOOTH_CONNECT))
             assertEquals(sdk >= 31, p.contains(Manifest.permission.BLUETOOTH_SCAN))

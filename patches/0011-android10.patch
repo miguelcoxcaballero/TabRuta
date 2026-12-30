@@ -1,0 +1,104 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/app/ForegroundServiceTypePolicy.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/app/ForegroundServiceTypePolicy.kt
+@@ -38,11 +38,11 @@
+      * @param sdkInt the running platform level.
+      * @param recordAudioGranted whether RECORD_AUDIO is held right now.
+      * @param headUnitMicEnabled the user's microphone setting.
+-     * @return [baseTypeMask] plus the microphone type when both hold, and [baseTypeMask] otherwise.
++     * @return [baseTypeMask] plus the microphone type on Android 11+ when both hold.
+      */
+     fun withMicrophone(sdkInt: Int, recordAudioGranted: Boolean, headUnitMicEnabled: Boolean): Int {
+         val base = baseTypeMask(sdkInt)
+-        if (base == 0) return 0
++        if (sdkInt < Build.VERSION_CODES.R) return base
+         if (!recordAudioGranted || !headUnitMicEnabled) return base
+ 
+         return base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapService.kt
+@@ -1379,10 +1379,15 @@
+         if (isDestroying) return false
+         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
+ 
++        val granted = PermissionChecker.checkSelfPermission(
++            this, Manifest.permission.RECORD_AUDIO) == PermissionChecker.PERMISSION_GRANTED
++        // Android 10 requires the existing device/media foreground service and the
++        // recording permission. Its platform has no microphone service type yet.
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return granted && settings.useHeadUnitMicrophone
++
+         val mask = ForegroundServiceTypePolicy.withMicrophone(
+             sdkInt = Build.VERSION.SDK_INT,
+-            recordAudioGranted = PermissionChecker.checkSelfPermission(
+-                this, Manifest.permission.RECORD_AUDIO) == PermissionChecker.PERMISSION_GRANTED,
++            recordAudioGranted = granted,
+             headUnitMicEnabled = settings.useHeadUnitMicrophone)
+ 
+         // The mask can come back without the microphone type when the permission or the setting
+@@ -1412,7 +1417,7 @@
+         // Release ownership even if Android refuses this downgrade, so a later refresh cannot
+         // reassert the microphone type for a capture that has already closed.
+         microphoneTypeClaimed = false
+-        if (isDestroying || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
++        if (isDestroying || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+ 
+         try {
+             startForeground(1, createNotification(),
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AudioModeWatcher.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AudioModeWatcher.kt
+@@ -28,6 +28,7 @@
+     }
+ 
+     fun stop(handle: Any?) {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+         (handle as? Session)?.stop()
+     }
+ 
+--- a/app/src/test/java/com/andrerinas/openheadunit/app/ForegroundServiceTypePolicyTest.kt
++++ b/app/src/test/java/com/andrerinas/openheadunit/app/ForegroundServiceTypePolicyTest.kt
+@@ -61,6 +61,14 @@
+             Build.VERSION_CODES.P, true, true))
+     }
+ 
++    @Test
++    fun `Android 10 keeps the media and device types while Android 11 can claim the microphone`() {
++        assertEquals(base, ForegroundServiceTypePolicy.baseTypeMask(Build.VERSION_CODES.Q))
++        assertEquals(base, ForegroundServiceTypePolicy.withMicrophone(Build.VERSION_CODES.Q, true, true))
++        assertEquals(base or mic, ForegroundServiceTypePolicy.withMicrophone(Build.VERSION_CODES.R, true, true))
++        assertEquals(base, ForegroundServiceTypePolicy.withMicrophone(Build.VERSION_CODES.R, false, true))
++    }
++
+     // --- the relationship between the two ---
+ 
+     @Test
+--- a/app/src/test/java/com/andrerinas/openheadunit/aap/MicrophoneForegroundClaimTest.kt
++++ b/app/src/test/java/com/andrerinas/openheadunit/aap/MicrophoneForegroundClaimTest.kt
+@@ -91,7 +91,28 @@
+             verify(service).startForeground(eq(1), same(notification))
+             verify(service, never()).startForeground(any(), any(), any())
+ 
+-            for (sdkInt in listOf(29, 30, 34, 35, 36)) {
++            // On Q the service has device and media types only. Permission and the
++            // user's setting still gate recording, but capture never changes those types.
++            setSdk(29)
++            clearInvocations(service)
++            refresh()
++            verify(service).startForeground(eq(1), same(notification), eq(baseMask))
++            clearInvocations(service)
++            allowed = false
++            assertFalse(claim())
++            allowed = true
++            whenever(settings.useHeadUnitMicrophone).thenReturn(false)
++            assertFalse(claim())
++            whenever(settings.useHeadUnitMicrophone).thenReturn(true)
++            assertTrue(claim())
++            verify(service, never()).startForeground(any(), any(), any())
++            refresh()
++            demote.invoke(service)
++            refresh()
++            verify(service, times(2)).startForeground(eq(1), same(notification), eq(baseMask))
++            verify(service, never()).startForeground(eq(1), same(notification), eq(capturing))
++
++            for (sdkInt in listOf(30, 34, 35, 36)) {
+                 setSdk(sdkInt)
+                 clearInvocations(service)
+                 refresh()
