@@ -64,7 +64,7 @@ internal class ChargeService : Service() {
         if (armed) return START_STICKY
         try {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Charge to Connect", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL, "Conectar al cargar", NotificationManager.IMPORTANCE_LOW).apply {
                     setSound(null, null)
                     setShowBadge(false)
                     enableVibration(false)
@@ -184,7 +184,7 @@ internal class ChargeService : Service() {
         val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ruta_charge)
-            .setContentTitle("Charge to Connect").setContentText(copy).setOngoing(true)
+            .setContentTitle("Conectar al cargar").setContentText(copy).setOngoing(true)
             .setContentIntent(open).setOnlyAlertOnce(true).setSilent(true).build()
     }
 

@@ -10,8 +10,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import com.andrerinas.openheadunit.decoder.video.VideoSize
 import kotlinx.coroutines.*
-import kotlin.math.abs
 
 /**
  * Keep Android Auto's own scale and touch overlay independent. The fast path sets the
@@ -20,6 +20,7 @@ import kotlin.math.abs
 internal class StreamBorders(
     private val video: View,
     previous: BorderFit? = null,
+    private val decoderSize: () -> VideoSize? = { null },
     private val frameClock: () -> Long = { 0L }
 ) : FrameLayout(video.context) {
     companion object {
@@ -86,18 +87,25 @@ internal class StreamBorders(
     }
 
     private suspend fun measureStartup() {
-        val reader = BorderFrames(video, main)
+        val reader = BorderFrames(video, main, decoderSize)
         val start = SystemClock.uptimeMillis()
         var lastReadAt = -1L
         var lastFrame = -1L
         var last: BorderFit? = null
+        var matches = 0
+        var checksInBurst = 0
         var index = 0
         var attempts = 0
         try {
             while (index < samples.size || last != null) {
                 val now = SystemClock.uptimeMillis() - start
-                val due = if (last != null) now + 75L else samples[index++]
-                if (due >= WINDOW_MS || attempts >= samples.size * 2) break
+                // Near an edge, request at most two extra checks. A moving splash screen
+                // must not spend the whole sampling budget before the map appears.
+                val followUp = last != null && checksInBurst < 2
+                if (!followUp && index == samples.size) break
+                val due = if (followUp) now + 75L else samples[index++]
+                checksInBurst = if (followUp) checksInBurst + 1 else 0
+                if (due >= WINDOW_MS || attempts >= samples.size * 3) break
                 delay((due - now).coerceAtLeast(0))
                 currentCoroutineContext().ensureActive()
                 val elapsed = SystemClock.uptimeMillis() - start
@@ -109,7 +117,7 @@ internal class StreamBorders(
                 if (last == null && stamp > 0 && stamp == lastFrame && elapsed - lastReadAt < 1900) continue
                 val before = reader.reads
                 attempts++
-                val candidate = try { reader.read() }
+                val candidate = try { reader.read()?.common() }
                     catch (e: CancellationException) { throw e }
                     catch (_: RuntimeException) { null }
                 currentCoroutineContext().ensureActive()
@@ -118,17 +126,30 @@ internal class StreamBorders(
                     lastFrame = stamp
                     lastReadAt = elapsed
                 }
-                val safe = candidate?.let { last?.confirmedBy(it) }
-                if (safe != null) {
-                    report = "Marco de ${safe.width} × ${safe.height} · lados ${safe.left}/${safe.right} px" +
-                        " · arriba/abajo ${safe.top}/${safe.bottom} px · ${elapsed} ms"
-                    applyOnce(safe)
-                    return
+                val shared = candidate?.let { last?.confirmedBy(it) }
+                matches = when {
+                    candidate == null || candidate.left == 0 -> 0
+                    shared == null -> 1
+                    else -> matches + 1
                 }
-                last = if (last == null) candidate else null
+                // More tolerant night/asymmetric detection runs only after the initial
+                // reads. Ask for three matches there. If a crop cannot spare a pixel,
+                // continue looking for the map instead of locking onto the splash.
+                val required = if (reader.reads > 2) 3 else 2
+                if (shared != null && matches >= required && width > 0 && height > 0) {
+                    val safe = shared.onScreen(width, height).withSafetyMargin()
+                    if (safe.left > 0) {
+                        report = "${shared.width} × ${shared.height} · ${safe.left} px por lado · ${elapsed} ms"
+                        applyOnce(safe)
+                        return
+                    }
+                    matches = 0
+                    showVideo()
+                }
+                last = if (matches > 0) shared ?: candidate else null
             }
             if (!closed) report = when {
-                reader.reads > 0 -> "Sin marco estable en ${reader.reads} lecturas. Tamaño original."
+                reader.reads > 0 -> "Sin margen común en ${reader.reads} lecturas · ${reader.details}"
                 reader.copyError != null -> "No se pudo leer el vídeo (PixelCopy ${reader.copyError})."
                 else -> "No se pudo leer la superficie de vídeo."
             }
@@ -187,11 +208,13 @@ internal class StreamBorders(
     }
 
     private fun adjust() {
-        val trim = fit ?: return
-        scaleX = 1f + (trim.zoomX - 1f) * fraction
-        scaleY = 1f + (trim.zoomY - 1f) * fraction
-        translationX = trim.offsetX(width * abs(video.scaleX).coerceAtMost(1f)) * fraction
-        translationY = trim.offsetY(height * abs(video.scaleY).coerceAtMost(1f)) * fraction
+        if (width <= 0 || height <= 0) return
+        val trim = fit?.onScreen(width, height) ?: return
+        // Animate the inset, not two independent scale factors. This also keeps
+        // the four edges equidistant halfway through the animation.
+        val removed = 2f * trim.left * fraction
+        scaleX = width / (width - removed)
+        scaleY = height / (height - removed)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

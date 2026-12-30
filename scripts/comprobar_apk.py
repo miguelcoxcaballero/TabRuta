@@ -65,7 +65,7 @@ def check(apk):
     tool("apksigner", "verify", "--min-sdk-version", "29", "--max-sdk-version", "29", str(apk))
     tool("zipalign", "-c", "-P", "16", "4", str(apk))
     info = tool("aapt", "dump", "badging", str(apk))
-    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='9' versionName='1.1.7'",
+    for label in ["package: name='io.github.miguelcoxcaballero.tabruta' versionCode='10' versionName='1.1.8'",
                   "sdkVersion:'29'", "targetSdkVersion:'36'", "application-label:'TabRuta'",
                   "launchable-activity: name='com.andrerinas.openheadunit.main.MainActivity'",
                   "native-code: 'arm64-v8a'"]:
@@ -115,7 +115,7 @@ def check(apk):
         for entry in native:
             require(entry.startswith("lib/arm64-v8a/"), f"ABI inesperada en {entry}")
             check_so(entry, archive.read(entry))
-    print("TabRuta 1.1.7 · Android 10+ · ARM64 · distribución firmada")
+    print("TabRuta 1.1.8 · Android 10+ · ARM64 · distribución firmada")
     print(f"{len(native)} bibliotecas nativas. Segmentos y archivo alineados para 16 KB.")
     print(next(line for line in cert.splitlines() if "certificate SHA-256 digest" in line))
     print(hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name)

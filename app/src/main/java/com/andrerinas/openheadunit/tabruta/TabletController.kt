@@ -127,7 +127,7 @@ class TabletController(
             { grantMicrophone.launch(Manifest.permission.RECORD_AUDIO) },
             { choose(Link.SERVER) },
             { wireless() },
-            { disableWireless() },
+            ::phoneHotspot,
         )
         val owner = host.viewLifecycleOwner
         updates = TabletUpdates(host.requireActivity()).also { owner.lifecycle.addObserver(it) }
@@ -140,7 +140,7 @@ class TabletController(
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 WirelessSession.state.collect { p ->
                     val home = screen ?: return@collect
-                    if (TabletExecution.local(settings) || home.destination == Destination.EXECUTION) return@collect
+                    if (TabletExecution.local(settings) || home.destination != Destination.CONNECT) return@collect
                     if (p.step == LinkStep.FAILED) ChargeLaunch.needsHelp()
                     if (p.step != LinkStep.IDLE) {
                         phones?.close()
@@ -194,7 +194,11 @@ class TabletController(
             home.onWireless = ::wireless
             home.onExecution = ::execution
             home.onLocal = ::localStart
-            home.onPhone = { changeSource(false, returnToConnection = true) }
+            home.onPhone = { changeSource(false) }
+            home.onTablet = { changeSource(true) }
+            home.onAnotherPhone = { changeSource(false, another = true) }
+            home.onOtherConnections = { options?.connections() }
+            home.onUpdates = { TabletUpdates.settings(home.context) }
             home.onAssist = { host.startActivity(Intent(ctx, PhoneAssistActivity::class.java)) }
             home.onSettings = { options?.screen() }
             home.onAudio = { options?.audio() }
@@ -292,7 +296,7 @@ class TabletController(
 
     private fun execution() {
         val home = screen ?: return
-        ExecutionPage(home, { native -> changeSource(native) }, { changeSource(false, another = true) }, ::localStart, ::downloadLatest).show()
+        ExecutionPage(home, ::localStart, ::downloadLatest).show()
     }
 
     private fun downloadLatest() {
@@ -321,7 +325,7 @@ class TabletController(
         dialog.setOnDismissListener { work.cancel() }
     }
 
-    private fun changeSource(native: Boolean, another: Boolean = false, returnToConnection: Boolean = false) {
+    private fun changeSource(native: Boolean, another: Boolean = false) {
         val home = screen ?: return
         val apply = {
             pending = null
@@ -332,7 +336,7 @@ class TabletController(
             phones = null
             panel = null
             TabletExecution.select(ctx, native, choosePhone = another)
-            if (returnToConnection) home.showConnection() else execution()
+            if (native) execution() else home.showConnection()
             refresh()
             if (another) {
                 host.viewLifecycleOwner.lifecycleScope.launch {
@@ -340,7 +344,7 @@ class TabletController(
                         while (AapService.instance?.isStopping == true) delay(100)
                         true
                     }
-                    if (screen !== home || home.destination != Destination.EXECUTION ||
+                    if (screen !== home || home.destination != Destination.CONNECT ||
                         TabletExecution.local(settings) || !host.isResumed) return@launch
                     if (done == true) wireless()
                     else Toast.makeText(ctx, "La sesión anterior sigue cerrándose. Vuelve a elegir el móvil.", Toast.LENGTH_LONG).show()
@@ -349,7 +353,7 @@ class TabletController(
             Unit
         }
         if (App.provide(ctx).commManager.isBusy || TabletExecution.connecting || WirelessSession.isJoining()) {
-            confirm(if (another) "¿Cambiar de móvil?" else "¿Cambiar la ejecución?",
+            confirm(if (another) "¿Cambiar de móvil?" else "¿Cambiar el origen de Android Auto?",
                 "Se cerrará la conexión actual. Los móviles vinculados se conservarán.", "Cambiar", apply)
         } else apply()
     }
@@ -558,7 +562,9 @@ class TabletController(
         popup?.dismiss()
         popup = MaterialAlertDialogBuilder(screen?.context ?: ctx)
             .setTitle("Punto de acceso del móvil")
-            .setMessage("1. Activa el punto de acceso del móvil y conecta el Wi-Fi de la tablet a esa red.\n\n2. En los ajustes de Android Auto del móvil, toca diez veces Versión y, en ⋮, inicia el servidor de la unidad principal.\n\n3. Pulsa Conectar solo si estás en la red de tu propio móvil. La dirección se obtiene automáticamente. Detén el servidor al terminar.")
+            .setMessage("Conecta la tablet al punto de acceso de tu móvil.\n\n" +
+                "En Android Auto del móvil, toca diez veces «Versión» y abre ⋮ → Iniciar servidor de la unidad principal.\n\n" +
+                "Pulsa Conectar solo en tu propia red. Detén el servidor al terminar.")
             .setNeutralButton("Abrir Wi-Fi") { _, _ ->
                 reopeningHotspot = true
                 configureRadio(Intent(AndroidSettings.Panel.ACTION_WIFI))

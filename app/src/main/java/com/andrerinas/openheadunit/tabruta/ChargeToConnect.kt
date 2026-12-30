@@ -112,7 +112,7 @@ internal object ChargeToConnect {
     fun monitorFailed(ctx: Context) {
         prefs(ctx).edit().remove(ENABLED).remove(PARKED).apply()
         leave(ctx)
-        Toast.makeText(ctx, "Android no pudo activar Charge to Connect. Vuelve a intentarlo con TabRuta abierta.",
+        Toast.makeText(ctx, "Android no pudo activar la conexión al cargar. Vuelve a intentarlo con TabRuta abierta.",
             Toast.LENGTH_LONG).show()
     }
 
@@ -149,7 +149,7 @@ internal object ChargeToConnect {
         ScreenPower.wakeBriefly(ctx)
         val activity = home?.get() ?: return
         if (!activity.isFinishing && !activity.isDestroyed && !secured(ctx)) {
-            ScreenPower.requestDismissKeyguard(activity, "Charge to Connect")
+            ScreenPower.requestDismissKeyguard(activity, "Conectar al cargar")
         }
     }
 

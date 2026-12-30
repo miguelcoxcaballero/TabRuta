@@ -31,6 +31,9 @@ class LateBordersTest {
         var attempts = 0
         var valid = true
         var edge = 0
+        var extraRight = 1
+        var changing = false
+        var fill = 0xff202124.toInt()
         var allocations = 0
         var lastBuffer: Bitmap? = null
         override fun isAvailable() = valid
@@ -42,9 +45,10 @@ class LateBordersTest {
             lastBuffer = bitmap
             val row = IntArray(frameWidth) { 0xff000000.toInt() }
             bitmap.eraseColor(0xff000000.toInt())
-            if (edge > 0) {
-                row.fill(0xff202124.toInt(), edge, row.size - edge - 1)
-                for (y in edge until frameHeight - edge) bitmap.setPixels(row, 0, frameWidth, 0, y, frameWidth, 1)
+            val current = if (changing && attempts % 2 == 1) 10 else edge
+            if (current > 0) {
+                row.fill(fill, current, row.size - current - extraRight)
+                for (y in current until frameHeight - current) bitmap.setPixels(row, 0, frameWidth, 0, y, frameWidth, 1)
             }
             return bitmap
         }
@@ -82,7 +86,7 @@ class LateBordersTest {
             video.edge = 6
             pumpUntil { layer.fit != null }
             val target = requireNotNull(layer.fit)
-            assertEquals(BorderFit(800, 480, 6, 6, 7, 6), target)
+            assertEquals(BorderFit(800, 480, 5, 5, 5, 5), target)
             assertEquals(1f, layer.scaleX, 0f)
             assertEquals(0f, layer.inputX(0f, 800f), 0f)
             assertEquals(1, video.allocations)
@@ -97,9 +101,8 @@ class LateBordersTest {
                 frames(14)
                 assertTrue("Expected partial zoom at 140 ms, got ${layer.scaleX} of ${target.zoomX}",
                     layer.scaleX > 1f && layer.scaleX < target.zoomX)
-                val progress = (layer.scaleX - 1f) / (target.zoomX - 1f)
-                assertEquals(progress, (layer.scaleY - 1f) / (target.zoomY - 1f), .001f)
-                assertEquals(target.offsetX(800f) * progress, layer.translationX, .001f)
+                assertEquals(layer.inputX(0f, 800f), layer.inputY(0f, 480f), .001f)
+                assertEquals(0f, layer.translationX, .001f)
                 val originalX = 135f
                 val mapped = (originalX - 400f) * layer.scaleX + 400f + layer.translationX
                 assertEquals(originalX, layer.inputX(mapped, 800f), .001f)
@@ -111,8 +114,8 @@ class LateBordersTest {
             }
             frames(95)
             assertEquals(target.zoomX, layer.scaleX, .0001f)
-            assertEquals(6f, layer.inputX(0f, 800f), .001f)
-            assertEquals(793f, layer.inputX(800f, 800f), .001f)
+            assertEquals(5f, layer.inputX(0f, 800f), .001f)
+            assertEquals(795f, layer.inputX(800f, 800f), .001f)
             video.edge = 1
             advance(45000)
             assertEquals(count, video.attempts)
@@ -122,6 +125,22 @@ class LateBordersTest {
             layer.close()
             ShadowChoreographer.setPaused(false)
         }
+    }
+
+    @Test fun singlePixelBorderKeepsFullSizeAndOriginalTouchCoordinates() {
+        val video = Decoder().apply { edge = 1; extraRight = 0 }
+        val layer = wrap(video)
+        try {
+            var reveals = 0
+            layer.hold { reveals++ }
+            pumpUntil { video.attempts >= 2 }
+            advance(30001)
+            assertEquals(1, reveals)
+            assertNull(layer.fit)
+            assertEquals(1f, layer.scaleX, 0f)
+            assertEquals(1f, layer.scaleY, 0f)
+            assertEquals(799f, layer.inputX(799f, 800f), 0f)
+        } finally { layer.close() }
     }
 
     @Test fun delayedSurfaceBecomesAvailableWellAfterTheFirstDecoderNotification() {
@@ -138,8 +157,31 @@ class LateBordersTest {
             advance(1510)
             pumpUntil { layer.fit != null }
             advance(900)
-            assertEquals(4f, layer.inputY(0f, 480f), .001f)
+            assertEquals(3f, layer.inputY(0f, 480f), .001f)
             assertEquals(1, ready)
+        } finally { layer.close() }
+    }
+
+    @Test fun aChangingSplashCannotExhaustTheChecksBeforeADarkMapAppears() {
+        val video = Decoder().apply {
+            edge = 4
+            changing = true
+        }
+        val layer = wrap(video)
+        try {
+            var reveals = 0
+            layer.hold { reveals++ }
+            pumpUntil { video.attempts >= 12 }
+            assertNull(layer.fit)
+            assertEquals(1, reveals)
+            video.changing = false
+            video.fill = 0xff121415.toInt()
+            video.extraRight = 8
+            pumpUntil { layer.fit != null }
+            assertEquals(BorderFit(800, 480, 3, 3, 3, 3), layer.fit)
+            assertEquals(1, reveals)
+            advance(900)
+            assertEquals(layer.inputX(0f, 800f), layer.inputY(0f, 480f), .001f)
         } finally { layer.close() }
     }
 

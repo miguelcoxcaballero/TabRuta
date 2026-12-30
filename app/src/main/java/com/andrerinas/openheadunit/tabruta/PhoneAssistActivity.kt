@@ -79,8 +79,8 @@ class PhoneAssistActivity : AppCompatActivity() {
 
     private fun show(): Unit = with(ui) {
         if (isFinishing || isDestroyed) return@with
-        val content = showPage(if (done) "Dirección enviada. Vuelve a la tablet y acepta Android Auto en este móvil."
-            else "En la tablet, pulsa «Completar desde el móvil». Elige aquí tu tablet vinculada para compartir únicamente la dirección de su red de TabRuta.")
+        val content = showPage(if (done) "Dirección enviada. Vuelve a la tablet."
+            else "Pulsa «Completar desde el móvil» en la tablet. Elígela aquí para compartir solo la dirección de su red.")
         this@PhoneAssistActivity.error?.let { content.addView(label(it, 15, ui.error), lp()) }
         fun addButton(name: String, icon: Int, click: () -> Unit) =
             content.addView(ui.button(name, icon, click), lp().apply { topMargin = dp(10) })
@@ -121,7 +121,7 @@ class PhoneAssistActivity : AppCompatActivity() {
                 }
             }
         }
-        addButton(if (done) "Listo" else "Volver", R.drawable.ruta_devices) { finish() }
+        addButton(if (done) "Listo" else "Volver", R.drawable.ruta_back) { finish() }
     }
 
     private fun send(device: BluetoothDevice) {

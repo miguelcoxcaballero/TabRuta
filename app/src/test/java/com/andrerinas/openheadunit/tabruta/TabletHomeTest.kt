@@ -209,7 +209,7 @@ class TabletHomeTest {
                 location[0] >= 0 && location[0] + power.width <= 640 && location[1] + power.height <= 1280)
             val usb = home.button("Por USB")
             val wifi = home.button("Sin cables")
-            assertTrue(usb.width > 0 && usb.bottom <= wifi.top && wifi.width > 0)
+            assertTrue(usb.width > 0 && wifi.bottom <= usb.top && wifi.width > 0)
         }
     }
 
@@ -248,8 +248,8 @@ class TabletHomeTest {
             sized()
             val usb = home.button("Por USB")
             val wifi = home.button("Sin cables")
-            assertTrue(usb.width > 0 && usb.bottom <= wifi.top && usb.width == wifi.width)
-            assertTrue(home.all().filterIsInstance<TextView>().any { it.text == "Conecta tu teléfono" })
+            assertTrue(usb.width > 0 && wifi.right <= usb.left && usb.width == wifi.width)
+            assertTrue(home.all().filterIsInstance<TextView>().any { it.text == "Conecta tu móvil" })
             home.preview("inicio")
             val actions = mutableListOf<String>()
             home.onUsb = { actions += "usb" }
@@ -260,7 +260,7 @@ class TabletHomeTest {
             usb.performClick()
             wifi.performClick()
             home.update(Home.decide(ready.copy(stage = ConnectionStage.USB_SWITCHING)), true, s)
-            assertEquals(View.GONE, wifi.visibility)
+            assertEquals(View.GONE, usb.visibility)
             home.button("Cancelar").performClick()
             home.update(Home.decide(ready.copy(sessionActive = true)), true, s)
             sized()

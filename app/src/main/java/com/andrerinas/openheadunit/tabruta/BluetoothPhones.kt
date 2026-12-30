@@ -49,7 +49,7 @@ internal class BluetoothPhones(
     private val inviteExpired = Runnable {
         inviting = false
         if (pending == null) {
-            message = "La tablet ya no está visible. Puedes volver a buscar tu móvil."
+            message = "La tablet ya no está visible. Vuelve a buscar."
             refresh()
         }
     }
@@ -89,7 +89,7 @@ internal class BluetoothPhones(
                         if (address != null && pending == address &&
                             intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1) == BluetoothDevice.BOND_NONE &&
                             intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1) == BluetoothDevice.BOND_BONDING) {
-                            message = "No se ha vinculado. Comprueba el código en las dos pantallas y vuelve a tocar el móvil."
+                            message = "Comprueba el código en ambas pantallas y vuelve a tocar el móvil."
                             pending = null
                         }
                         refresh()
@@ -99,7 +99,7 @@ internal class BluetoothPhones(
                         if (!radio.isEnabled) {
                             pending = null
                             stopSearch()
-                            message = "Se ha desactivado el Bluetooth. Actívalo y vuelve a buscar."
+                            message = "Activa el Bluetooth y vuelve a buscar."
                         }
                         refresh()
                     }
@@ -266,7 +266,7 @@ internal class BluetoothPhones(
         } catch (_: SecurityException) { lostPermission(); return }
         catch (_: IllegalArgumentException) {
             pending = null
-            message = "El teléfono ya no está disponible. Vuelve a buscar."
+            message = "Móvil no disponible. Vuelve a buscar."
         }
         draw()
     }

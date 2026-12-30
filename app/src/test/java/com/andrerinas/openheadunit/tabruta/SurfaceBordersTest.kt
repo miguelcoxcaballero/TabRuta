@@ -1,6 +1,7 @@
 package com.andrerinas.openheadunit.tabruta
 
 import android.graphics.Bitmap
+import com.andrerinas.openheadunit.decoder.video.VideoSize
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.os.Handler
@@ -66,7 +67,7 @@ class SurfaceBordersTest {
         DecoderCopy.callback = null
         work.run()
     }
-    private fun simulate(block: (StreamBorders, Surface) -> Unit) {
+    private fun simulate(decoded: VideoSize? = null, block: (StreamBorders, Surface) -> Unit) {
         DecoderCopy.calls = 0
         DecoderCopy.available = false
         DecoderCopy.callback = null
@@ -77,11 +78,11 @@ class SurfaceBordersTest {
             override fun isAttachedToWindow() = true
             override fun getWindowVisibility() = View.VISIBLE
             override fun getHolder() = object : SurfaceHolder by super.getHolder() {
-                override fun getSurfaceFrame() = Rect(0, 0, 1280, 720)
+                override fun getSurfaceFrame() = if (decoded == null) Rect(0, 0, 1280, 720) else Rect(0, 0, 2560, 1600)
                 override fun getSurface() = source
             }
         }
-        val layer = StreamBorders(video)
+        val layer = StreamBorders(video, decoderSize = { decoded })
         try {
             assertTrue(source.isValid)
             layer.layout(0, 0, 2560, 1600)
@@ -114,11 +115,43 @@ class SurfaceBordersTest {
             Thread.sleep(4)
             advance(15)
         }
-        assertEquals(BorderFit(1280, 720, 5, 5, 5, 5), layer.fit)
+        assertEquals(BorderFit(2560, 1600, 7, 7, 7, 7), layer.fit)
         advance(1000)
-        assertEquals(10f, layer.inputX(0f, 2560f), .002f)
+        assertEquals(7f, layer.inputX(0f, 2560f), .002f)
         assertTrue(DecoderCopy.inFlight!!.isRecycled)
         assertEquals(1, revealed)
+    }
+
+    @Test fun sampleTheNegotiatedSurfaceAcrossProfilesOnATenInchTablet() {
+        val modes = listOf(
+            Picture.SAFE to VideoSize(1280, 720), Picture.COOL to VideoSize(1280, 720),
+            Picture.BALANCED to VideoSize(1920, 1080), Picture.SHARP to VideoSize(2560, 1440),
+            Picture.ADAPTIVE to VideoSize(1280, 720), Picture.ADAPTIVE to VideoSize(1920, 1080),
+            Picture.ADAPTIVE to VideoSize(2560, 1440)
+        )
+        assertEquals(Picture.entries.toSet(), modes.map { it.first }.toSet())
+        for ((mode, size) in modes) simulate(size) { layer, _ ->
+            DecoderCopy.available = true
+            layer.hold {}
+            pumpUntil { DecoderCopy.callback != null }
+            val bitmap = requireNotNull(DecoderCopy.inFlight)
+            assertEquals(size.width, bitmap.width)
+            assertEquals(size.height, bitmap.height)
+            val end = System.nanoTime() + 8_000_000_000L
+            while (layer.fit == null && System.nanoTime() < end) {
+                if (DecoderCopy.callback != null) complete()
+                Thread.sleep(4)
+                advance(15)
+            }
+            val n = when (size.height) { 720 -> 7; 1080 -> 4; else -> 3 }
+            assertEquals(mode.title, BorderFit(2560, 1600, n, n, n, n), layer.fit)
+            advance(1000)
+            assertEquals(n.toFloat(), layer.inputX(0f, 2560f), .002f)
+            assertEquals(n.toFloat(), layer.inputY(0f, 1600f), .002f)
+            assertEquals(2560f - n, layer.inputX(2560f, 2560f), .002f)
+            assertEquals(1600f - n, layer.inputY(1600f, 1600f), .002f)
+            assertTrue(bitmap.isRecycled)
+        }
     }
 
     @Test fun disposalWaitsForAnOutstandingPixelCopyAndNeverRevealsTheOldWindow() = simulate { layer, _ ->

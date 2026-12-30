@@ -52,7 +52,7 @@ class AndroidAutoInstallActivity : ComponentActivity() {
     }
     private val allow = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (packageManager.canRequestPackageInstalls()) choose()
-        else fail("No se concedió permiso para instalar aplicaciones. Puedes volver a intentarlo desde Ejecución.")
+        else fail("No se concedió permiso para instalar aplicaciones. Puedes volver a intentarlo desde Conexión.")
     }
 
     // A package-scoped, unique pending intent returns only to this foreground flow. Never
@@ -92,7 +92,7 @@ class AndroidAutoInstallActivity : ComponentActivity() {
             setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(24))
             addView(spinner, ui.lp(44, 44))
             addView(message, ui.lp().apply { topMargin = ui.dp(20) })
-            addView(ui.button("Volver a Ejecución", R.drawable.ruta_play_arrow) { finish() },
+            addView(ui.button("Volver a Conexión", R.drawable.ruta_play_arrow) { finish() },
                 ui.lp(WRAP).apply { topMargin = ui.dp(24) })
         })
         resultAction = state?.getString("action") ?: "$packageName.aa.${UUID.randomUUID()}"

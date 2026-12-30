@@ -13,7 +13,7 @@ que tengas habilitadas. Conecta solo tu propio móvil y usa una red privada.
 | Micrófono | Audio en directo cuando Android Auto solicita entrada de voz. Se puede desactivar en Audio y voz. |
 | Notificaciones y servicio en primer plano | Mantienen la conexión visible y permiten controlar la sesión y la reproducción. |
 | Audio y pantalla activa | Reproducción multimedia, gestión de foco de audio y pantalla encendida durante la proyección. |
-| Alimentación externa | Charge to Connect es opcional. Escucha los cambios de corriente con un aviso silencioso. Enciende la pantalla al recibir corriente y mantiene la CPU activa brevemente durante el cierre. |
+| Alimentación externa | Conectar al cargar es opcional. Escucha los cambios de corriente con un aviso silencioso. Enciende la pantalla al recibir corriente y mantiene la CPU activa brevemente durante el cierre. |
 | Administrador del dispositivo | Android ofrece este permiso solo si pulsas Apagar la pantalla al aparcar. La única política declarada es el bloqueo de pantalla. Puedes quitarla en Energía antes de desinstalar. |
 | Instalación de aplicaciones | El instalador de Android pide confirmación al actualizar TabRuta o importar Android Auto. Puedes retirar el permiso de instalar aplicaciones desconocidas en Ajustes. |
 
@@ -32,18 +32,18 @@ localmente el identificador y la firma de Google, envía las partes necesarias a
 sistema y elimina sus copias temporales. Conservas el original en Descargas.
 La aplicación no sube el archivo ni necesita permiso de gestión de todos los archivos.
 
-Si activas **Remove Android Auto’s black borders**, TabRuta toma muestras de la
+Si activas **Quitar bordes negros**, TabRuta toma muestras de la
 superficie de vídeo a intervalos durante los primeros 30 segundos como máximo.
 Analiza los bordes en memoria y se detiene en cuanto confirma el marco.
 Descarta las imágenes tras la medición. No las guarda en disco ni las transmite.
 El diagnóstico muestra las dimensiones detectadas o el motivo por el que no se
 ajustó la imagen.
 
-La búsqueda de teléfonos se inicia desde Conexión o al elegir otro móvil en Ejecución.
+La búsqueda de teléfonos se inicia desde Conexión al elegir Sin cables u Otras conexiones → Elegir otro móvil.
 Con el receptor inalámbrico activo, la app recuerda el teléfono que ya llegó
-a proyectar y la red que funcionó. Al volver a la app, recuperar las radios o recibir corriente con Charge to Connect activo,
+a proyectar y la red que funcionó. Al volver a la app, recuperar las radios o recibir corriente con Conectar al cargar activo,
 comprueba que ese teléfono sigue vinculado. El aviso de que hay una conexión
-Bluetooth por sí solo no autoriza a un dispositivo nuevo. Usa Pausar Wi-Fi
+Bluetooth por sí solo no autoriza a un dispositivo nuevo. Usa Pausar búsqueda
 para interrumpir la espera de la tablet.
 La ayuda opcional del móvil usa el canal Bluetooth vinculado para comprobar
 el nombre de la red de TabRuta y devolver su dirección Wi-Fi. El asistente

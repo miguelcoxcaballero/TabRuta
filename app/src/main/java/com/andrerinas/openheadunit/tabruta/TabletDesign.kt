@@ -42,7 +42,7 @@ internal class TabletDesign(val ctx: Context) {
     val largeText = ctx.resources.configuration.fontScale > 1.35f
     val compact = width < 600 || width < 760 && largeText
     val drawer = width >= 920 && !largeText
-    val sideWidth = when { compact -> 0; drawer -> if (width >= 1150) 280 else 252; else -> 104 }
+    val sideWidth = when { compact -> 0; drawer -> if (width >= 1150) 264 else 244; else -> if (largeText) 124 else 100 }
     val paneWidth = width - sideWidth - if (compact) 0 else 16
     val innerPad = if (paneWidth >= 700) 40 else 22
 
@@ -93,34 +93,65 @@ internal class TabletDesign(val ctx: Context) {
         view.setOnClickListener { action() }
     }
 
-    /** Single focus target for an icon, a title, an explanation and a forward chevron. */
+    /** A single accessible row. A missing subtitle never reserves a blank line. */
     inner class Action(icon: Int, title: String, detail: String, click: () -> Unit) {
-        private val leading = image(icon, 26, blue)
-        private val name = label(title, 18, weight = 500)
-        private val caption = label(detail, 14, secondary)
-        private val arrow = image(R.drawable.ruta_chevron_right, 23)
+        private val leading = image(icon, 24, blue)
+        private val name = label(title, 17, weight = 500)
+        private val caption = label(detail, 14, secondary).apply {
+            visibility = if (detail.isBlank()) View.GONE else View.VISIBLE
+        }
+        private val arrow = image(R.drawable.ruta_chevron_right, 22)
         val view = row().apply {
-            val x = dp(if (compact) 16 else 22)
-            setPadding(x, dp(16), x, dp(16))
-            minimumHeight = dp(84)
+            val inset = dp(if (compact) 16 else 20)
+            setPadding(inset, dp(13), inset, dp(13))
+            minimumHeight = dp(62)
             addView(leading)
             addView(vertical().apply {
                 addView(name, lp())
-                addView(caption, lp().apply { topMargin = dp(4) })
+                addView(caption, lp().apply { topMargin = dp(3) })
             }, lp(0, WRAP, 1f).apply {
-                marginStart = dp(if (compact) 16 else 20)
+                marginStart = dp(if (compact) 14 else 18)
                 marginEnd = dp(8)
             })
             addView(arrow)
-            makeAction(this, 16, click)
+            makeAction(this, 8, click)
+            ViewCompat.setScreenReaderFocusable(this, true)
+        }
+        fun detail(text: String) {
+            caption.text = text
+            caption.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         }
         fun set(icon: Int, title: String, detail: String, tint: Int = blue, forward: Boolean = true) {
             leading.setImageResource(icon)
             leading.setColorFilter(tint)
             name.text = title
-            caption.text = detail
-            arrow.visibility = if (forward) View.VISIBLE else View.INVISIBLE
+            this.detail(detail)
+            arrow.visibility = if (forward) View.VISIBLE else View.GONE
         }
+    }
+
+    /** Keep related preferences together, with one shape and one background per section. */
+    fun group(vararg rows: View, inset: Int = 20, fill: Int = item) = vertical().apply {
+        background = rounded(fill, 20)
+        clipToOutline = true
+        rows.forEachIndexed { index, child ->
+            if (index > 0) addView(divider(), lp(FULL, 1).apply {
+                marginStart = dp(inset)
+                marginEnd = dp(if (compact) 16 else 20)
+            })
+            addView(child, lp())
+        }
+    }
+
+    fun title(text: String) = label(text, if (compact) 26 else 30, title = true).apply {
+        ViewCompat.setAccessibilityHeading(this, true)
+    }
+
+    fun textButton(text: String, action: () -> Unit) = label(text, 15, blue, 500).apply {
+        minimumHeight = dp(48)
+        gravity = Gravity.CENTER
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        makeAction(this, 24, action)
     }
 
     fun button(copy: String, icon: Int, click: () -> Unit) = MaterialButton(ctx,
@@ -150,15 +181,14 @@ internal class TabletDesign(val ctx: Context) {
         addView(content, ViewGroup.LayoutParams(FULL, WRAP))
     }
 
-    fun page(title: String) = vertical().apply {
-        setPadding(dp(innerPad), dp(if (compact) 14 else 32), dp(innerPad), dp(28))
-        addView(label(title, if (compact) 26 else 30, title = true).apply {
-            ViewCompat.setAccessibilityHeading(this, true)
-        }, lp().apply { bottomMargin = dp(16) })
+    fun page(heading: String) = vertical().apply {
+        setPadding(dp(innerPad), dp(if (compact) 16 else 30), dp(innerPad), dp(28))
+        addView(title(heading), lp().apply { bottomMargin = dp(6) })
     }
 
     fun section(title: String) = label(title, 15, blue, weight = 500).apply {
-        setPadding(0, dp(16), 0, dp(8))
+        ViewCompat.setAccessibilityHeading(this, true)
+        setPadding(dp(4), dp(20), dp(4), dp(9))
     }
     fun note(copy: String) = label(copy, 15, secondary).apply {
         setLineSpacing(dp(2).toFloat(), 1.08f)

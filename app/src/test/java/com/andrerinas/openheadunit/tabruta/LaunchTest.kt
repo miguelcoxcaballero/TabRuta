@@ -80,6 +80,16 @@ class LaunchTest {
         dialog().getButton(button).performClick()
         settle()
     }
+    private fun pickItem(index: Int, expected: String, count: Int) {
+        val picker = dialog()
+        val list = picker.listView
+        assertEquals(count, list.count)
+        assertEquals(expected, list.adapter.getItem(index).toString())
+        list.performItemClick(list.getChildAt(index), index, list.adapter.getItemId(index))
+        settle()
+        assertFalse(picker.isShowing)
+    }
+
     private fun withLauncher(block: (MainActivity, TabletHome, Settings) -> Unit) {
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val owner = controller.get()
@@ -93,11 +103,11 @@ class LaunchTest {
 
     @Test @Config(sdk = [29, 35, 36])
     fun executionSetupWhenGoogleIsMissingNeverStartsThePhonePickerOrFakesASession() = withLauncher { owner, home, s ->
-        home.press("Ejecución")
-        assertEquals(Destination.EXECUTION, home.destination)
-        assertTrue(home.label("Elegir otro móvil").isShown)
+        assertEquals(Destination.CONNECT, home.destination)
+        assertTrue(home.label("Móvil").isShown)
         assertFalse(TabletExecution.local(s))
-        home.press("Proyección local")
+        home.press("Esta tablet")
+        assertEquals(Destination.EXECUTION, home.destination)
         assertTrue(TabletExecution.local(s))
         assertTrue(home.label("Abrir Google Play").isShown)
         assertTrue(home.label("Importar paquete").isShown)
@@ -119,8 +129,8 @@ class LaunchTest {
         home.press("Ayuda")
         assertTrue(home.label("Actualizaciones").isShown)
         assertTrue(home.all().none { it is TextView && it.text == "Vincular por Bluetooth" })
-        home.press("Configurar la ejecución")
-        home.press("Conexión a un móvil")
+        home.press("Conexión")
+        home.press("Móvil")
         assertTrue(s.showsUsb())
         assertFalse(s.showsSelf())
         home.press("Conexión")
@@ -133,12 +143,13 @@ class LaunchTest {
         TabletProfile.accept(owner, s)
         s.useHeadUnitMicrophone = false
         TabletProfile.rememberRequests(owner, listOf(Manifest.permission.POST_NOTIFICATIONS))
-        home.press("Ejecución")
-        home.press("Proyección local")
+        home.press("Esta tablet")
         assertTrue(home.label("Abrir ajustes de Android Auto").isShown)
+        assertFalse(home.label("Descargar última versión").isShown)
+        if (android.os.Build.VERSION.SDK_INT == 35) home.preview("servidor")
+        home.press("Actualizar Android Auto")
         assertTrue(home.label("Descargar última versión").isShown)
         assertTrue(home.label("Importar paquete").isShown)
-        if (android.os.Build.VERSION.SDK_INT == 35) home.preview("servidor")
         home.press("Abrir ajustes de Android Auto")
         val action = shadowOf(owner).nextStartedActivity
         assertEquals(AndroidAutoPackage.NAME, action.`package`)
@@ -161,8 +172,7 @@ class LaunchTest {
         TabletProfile.accept(owner, s)
         s.useHeadUnitMicrophone = false
         TabletProfile.rememberRequests(owner, listOf(Manifest.permission.POST_NOTIFICATIONS))
-        home.press("Ejecución")
-        home.press("Proyección local")
+        home.press("Esta tablet")
         home.press("Conectar en esta tablet")
         val cmd = requireNotNull(TabletExecution.command(owner))
         assertTrue(TabletExecution.admit(owner, cmd))
@@ -183,8 +193,8 @@ class LaunchTest {
     }
 
     @Test fun anotherPhoneGoesThroughTheSamePermissionAndSafetyFlow() = withLauncher { _, home, s ->
-        home.press("Ejecución")
-        home.press("Elegir otro móvil")
+        home.press("Otras conexiones")
+        dialog().content().press("Elegir otro móvil")
         assertTrue(dialog().content().label("Aceptar y continuar").isShown)
         choose(AlertDialog.BUTTON_NEGATIVE)
         assertFalse(s.hasAcceptedDisclaimer)
@@ -196,11 +206,11 @@ class LaunchTest {
     fun chargeControlsAreOptInAndDoNotRequestAdminByThemselves() = withLauncher { owner, home, _ ->
         home.press("Energía")
         assertEquals(Destination.POWER, home.destination)
-        assertFalse((home.label("Charge to Connect") as CompoundButton).isChecked)
-        assertTrue(home.label("Desactivado").isShown)
-        home.press("Charge to Connect")
+        assertFalse((home.label("Conectar al cargar") as CompoundButton).isChecked)
+        assertTrue(home.label("Inicia Android Auto al recibir corriente.").isShown)
+        home.press("Conectar al cargar")
         assertTrue(ChargeToConnect.enabled(owner))
-        assertTrue((home.label("Charge to Connect") as CompoundButton).isChecked)
+        assertTrue((home.label("Conectar al cargar") as CompoundButton).isChecked)
         assertFalse(com.andrerinas.openheadunit.utils.ScreenPower.hasLockGrant(owner))
         assertNull(shadowOf(owner).nextStartedActivity)
         home.press("Apagar la pantalla al aparcar")
@@ -209,7 +219,7 @@ class LaunchTest {
         @Suppress("DEPRECATION")
         assertEquals(com.andrerinas.openheadunit.utils.ScreenPower.adminComponent(owner),
             request.getParcelableExtra<android.content.ComponentName>(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN))
-        home.press("Charge to Connect")
+        home.press("Conectar al cargar")
         assertFalse(ChargeToConnect.enabled(owner))
         assertFalse(ChargeToConnect.blocked(owner))
         owner.onBackPressedDispatcher.onBackPressed()
@@ -223,7 +233,7 @@ class LaunchTest {
         fun keepsScreenOn() = owner.window.attributes.flags and flag != 0
         assertTrue(keepsScreenOn())
         home.press("Energía")
-        home.press("Charge to Connect")
+        home.press("Conectar al cargar")
         ChargeToConnect.transition(owner, ChargePhase.POWERED)
         settle()
         assertTrue(home.label("Corriente conectada").isShown)
@@ -234,7 +244,7 @@ class LaunchTest {
         assertFalse(keepsScreenOn())
         assertTrue(home.label("Esperando corriente").isShown)
         home.preview("reposo")
-        home.press("Charge to Connect")
+        home.press("Conectar al cargar")
         assertEquals(Destination.POWER, home.destination)
         assertTrue(home.label("En reposo · Esperando corriente").isShown)
         ChargeToConnect.transition(owner, ChargePhase.POWERED)
@@ -244,7 +254,7 @@ class LaunchTest {
         home.press("Energía")
         ChargeToConnect.transition(owner, ChargePhase.PARKED)
         settle()
-        home.press("Charge to Connect")
+        home.press("Conectar al cargar")
         assertTrue(keepsScreenOn())
         assertFalse(ChargeToConnect.enabled(owner))
         home.press("Conexión")
@@ -437,23 +447,52 @@ class LaunchTest {
         choose()
     }
 
+    @Test @Config(sdk = [29], qualifiers = "es-rES-sw360dp-w360dp-h740dp-port-xhdpi")
+    fun compactMenuKeepsUpdatesAndConnectionModesAccessible() = withLauncher { owner, home, settings ->
+        home.press("Esta tablet")
+        assertTrue(TabletExecution.local(settings))
+        home.press("Móvil")
+        assertFalse(TabletExecution.local(settings))
+        home.press("Más")
+        assertEquals(Destination.HELP, home.destination)
+        assertTrue(home.label("Diagnóstico y permisos").isShown)
+        assertTrue(home.label("Acerca de TabRuta").isShown)
+        home.press("Actualizaciones")
+        val intent = shadowOf(owner).nextStartedActivity
+        assertEquals("com.inhouse.services.updater.UpdateActivity", intent.component?.className)
+    }
+
+    @Test fun changingPictureKeepsTheSameBorderPreferenceForAllFiveProfiles() = withLauncher { owner, home, s ->
+        home.press("Pantalla")
+        home.press("Quitar bordes negros")
+        for (profile in Picture.entries) {
+            home.press("Calidad de imagen")
+            val fps = if (profile == Picture.ADAPTIVE) "hasta 60 fps" else "${profile.fps} fps"
+            pickItem(profile.ordinal, "${profile.title} · $fps", Picture.entries.size)
+            assertEquals(profile, Picture.current(s))
+            assertTrue(StreamBorders.enabled(owner))
+            assertTrue((home.label("Quitar bordes negros") as CompoundButton).isChecked)
+        }
+    }
+
     @Test fun drawerUpdatesSettingsInPlaceAndBackReturnsToConnection() = withLauncher { owner, home, settings ->
         assertEquals(Destination.CONNECT, home.destination)
         home.press("Pantalla")
         assertEquals(Destination.DISPLAY, home.destination)
-        val choices = home.all().filterIsInstance<RadioButton>()
-        assertEquals(5, choices.size)
-        assertTrue(choices.first().isChecked)
+        assertTrue(home.all().none { it is RadioButton })
+        assertTrue(home.label("Equilibrada · 1080p · 60 fps").isShown)
         home.preview("pantalla")
         assertFalse(StreamBorders.enabled(owner))
-        home.press("Remove Android Auto’s black borders")
+        home.press("Quitar bordes negros")
         assertTrue(StreamBorders.enabled(owner))
-        home.press("Remove Android Auto’s black borders")
+        home.press("Quitar bordes negros")
         assertFalse(StreamBorders.enabled(owner))
         home.press("Mostrar FPS")
         assertTrue(settings.showPerformanceOverlay)
         home.press("Controles más grandes")
-        choices.last().performClick()
+        home.press("Calidad de imagen")
+        pickItem(Picture.SAFE.ordinal, "Compatibilidad · 720p · 30 fps", 5)
+        assertTrue(home.label("Compatibilidad · 720p · 30 fps").isShown)
         home.press("Llenar la pantalla")
         assertEquals(Picture.SAFE, Picture.current(settings))
         assertEquals(210, settings.dpiPixelDensity)
@@ -461,27 +500,31 @@ class LaunchTest {
         home.press("Audio y voz")
         assertEquals(Destination.AUDIO, home.destination)
         home.preview("audio")
-        home.press("Solo indicaciones en la tablet")
+        home.press("Salida de audio")
+        pickItem(1, "Solo indicaciones en la tablet", 3)
         assertTrue(settings.enableAudioSink && settings.mapsAudioOnly)
-        home.press("Dejar el audio en el teléfono")
+        home.press("Salida de audio")
+        pickItem(2, "Dejar el audio en el teléfono", 3)
         assertFalse(settings.enableAudioSink)
         home.press("Pantalla")
-        assertTrue(home.all().filterIsInstance<RadioButton>().last().isChecked)
+        assertTrue(home.label("Compatibilidad · 720p · 30 fps").isShown)
         home.press("Ayuda")
         assertEquals(Destination.HELP, home.destination)
         home.preview("ayuda")
-        home.press("Conectar por IP del móvil")
-        assertEquals("Abrir lista", dialog().getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
-        choose(AlertDialog.BUTTON_NEGATIVE)
+        assertFalse(home.all().any { it is TextView && it.text == "Conectar por IP del móvil" })
         owner.onBackPressedDispatcher.onBackPressed()
         settle()
+        assertEquals(Destination.CONNECT, home.destination)
+        home.press("Otras conexiones")
+        dialog().content().press("Conectar por IP del móvil")
+        assertEquals("Abrir lista", dialog().getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+        choose(AlertDialog.BUTTON_NEGATIVE)
         assertEquals(Destination.CONNECT, home.destination)
         assertTrue(home.label("Por USB").isShown)
     }
 
     @Test @Config(sdk = [29, 35])
     fun inhouseSettingsStartOnlyThePrivateApplicationActivity() = withLauncher { owner, home, _ ->
-        home.press("Ayuda")
         home.press("Actualizaciones")
         val intent = shadowOf(owner).nextStartedActivity
         assertEquals("com.inhouse.services.updater.UpdateActivity", intent.component?.className)
@@ -499,8 +542,8 @@ class LaunchTest {
             assertTrue(bounds.width() > 0 && bounds.height() > 0)
             val windowSize = "Ventana de ${bounds.width()} × ${bounds.height()} px"
             home.press("Pantalla")
-            assertTrue(home.label(windowSize).isShown)
-            home.press("Menos consumo · 720p · 60 fps")
+            home.press("Calidad de imagen")
+            pickItem(Picture.COOL.ordinal, "Menos consumo · 720p · 60 fps", 5)
             assertEquals(Picture.COOL, Picture.current(settings))
             val texture = android.graphics.SurfaceTexture(0)
             val surface = android.view.Surface(texture)
@@ -688,7 +731,7 @@ class LaunchTest {
         pane.progress(LinkState(PhoneItem("7A:03:22:11:AC:04", "Galaxy S24 Ultra", true),
             LinkStep.FAILED, detail = "Sin red", offerAssist = true))
         for ((title, event) in listOf("Volver a intentar" to "retry", "Completar desde el móvil" to "help",
-            "Usar el punto de acceso del móvil" to "other", "Por USB" to "usb", "Volver" to "back")) {
+            "Punto de acceso del móvil" to "other", "Por USB" to "usb", "Volver" to "back")) {
             home.press(title)
             assertEquals(event, result)
         }

@@ -166,6 +166,7 @@ internal class ChargeCover private constructor(
         onAudio = { open { it.onAudio() } }
         onPower = { open { it.onPower() } }
         onHelp = { open { it.onHelp() } }
+        onUpdates = { open { it.onUpdates() } }
         onAbout = { open { it.onAbout() } }
         onExit = { open { it.onExit() } }
     }

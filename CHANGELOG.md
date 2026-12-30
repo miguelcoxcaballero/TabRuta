@@ -1,3 +1,11 @@
+# TabRuta 1.1.8
+
+- En Conexión puedes elegir Móvil o Esta tablet. Sin cables y Por USB quedan a mano. Otras conexiones reúne el cambio de móvil, el punto de acceso y la dirección IP.
+- Pantalla y Audio y voz muestran el ajuste elegido. Pulsa Calidad de imagen o Salida de audio para ver todas las opciones. Actualizaciones tiene acceso directo en el menú lateral y aparece en Más en ventanas pequeñas.
+- Pantalla → Quitar bordes negros mide el vídeo a la resolución recibida del móvil, también en Automática. Comprueba los cuatro lados y las esquinas, reserva margen para la flecha de volver y aplica un recorte igual por lado en píxeles de pantalla.
+- Si la imagen es oscura o una barra cambia de tamaño, se repite la medición antes de ampliar. El diagnóstico muestra el margen por lado o la última lectura de los cuatro bordes.
+- Energía → Conectar al cargar conserva la configuración anterior y los tres segundos de espera al quitar la corriente.
+
 # TabRuta 1.1.7
 
 - Si activas el ajuste de bordes en Pantalla, TabRuta busca el marco durante los primeros 30 segundos de vídeo. Si aparece tarde, aplica un solo zoom gradual que se pausa mientras tocas la pantalla.

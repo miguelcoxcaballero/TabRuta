@@ -9,23 +9,26 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
-import android.widget.Space
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.view.ViewCompat
 import com.andrerinas.openheadunit.R
 import com.andrerinas.openheadunit.connection.wifi.WifiLauncherMode
 import com.andrerinas.openheadunit.main.HomePrimaryPolicy
 import com.andrerinas.openheadunit.main.HomePrimaryPolicy.Status
-import com.andrerinas.openheadunit.utils.HeadUnitScreenConfig
 import com.andrerinas.openheadunit.utils.Settings
 
 internal enum class Destination(val label: String, val compactLabel: String, val icon: Int) {
-    CONNECT("Conexión", "Conexión", R.drawable.ruta_devices),
-    EXECUTION("Ejecución", "Modo", R.drawable.ruta_play_arrow),
+    CONNECT("Conexión", "Inicio", R.drawable.ruta_devices),
+    EXECUTION("Proyección local", "Tablet", R.drawable.ruta_tablet),
     DISPLAY("Pantalla", "Pantalla", R.drawable.ruta_tablet),
     AUDIO("Audio y voz", "Audio", R.drawable.ruta_volume_up),
     POWER("Energía", "Carga", R.drawable.ruta_charge),
-    HELP("Ayuda", "Ayuda", R.drawable.ruta_help),
+    HELP("Ayuda", "Más", R.drawable.ruta_help);
+
+    companion object {
+        // Local setup is a child of Connection, not a second connection tab.
+        val tabs = listOf(CONNECT, DISPLAY, AUDIO, POWER, HELP)
+    }
 }
 
 /** A permanent navigation drawer on tablets, a rail in narrow windows and bottom navigation on phones. */
@@ -33,6 +36,10 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     var onUsb: () -> Unit = {}
     var onExecution: () -> Unit = {}
     var onLocal: () -> Unit = {}
+    var onTablet: () -> Unit = {}
+    var onOtherConnections: () -> Unit = {}
+    var onAnotherPhone: () -> Unit = {}
+    var onUpdates: () -> Unit = {}
     var onPhone: () -> Unit = {}
     var onWireless: () -> Unit = {}
     var onAssist: () -> Unit = {}
@@ -57,14 +64,17 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     private var parked = false
     private var local = false
     internal var localReady = false
-    private var assist: View? = null
+    private var usbFirst = false
+    private var preparingVideo = false
+    private val source = SourceSelector(ui) { if (it) onTablet() else onPhone() }
     private val navigation = mutableMapOf<Destination, (Boolean) -> Unit>()
     private val panel = FrameLayout(context)
-    private val heading = ui.label("Conecta tu teléfono", if (ui.compact) 26 else 34, title = true).apply {
+    private val heading = ui.label("Conecta tu móvil", if (ui.compact) 25 else 33, title = true).apply {
         gravity = Gravity.CENTER
         ViewCompat.setAccessibilityHeading(this, true)
     }
     private val caption = ui.label("", 16, ui.secondary).apply {
+        visibility = GONE
         gravity = Gravity.CENTER
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
@@ -74,43 +84,53 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         scaleType = ImageView.ScaleType.FIT_CENTER
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    private val primary = ui.Action(R.drawable.ruta_usb, "Por USB", "Usa un cable USB-C de datos.") {
+    private val primary = ui.Action(R.drawable.ruta_bluetooth, "Sin cables", "Bluetooth y Wi-Fi") {
         if (parked) onPower() else when (state) {
             Status.ACTIVE_SESSION -> onProject()
             Status.CONNECTING, Status.SEARCHING, Status.RECONNECTING -> onCancel()
-            else -> if (!local) onUsb()
-                else if (TabletExecution.stage.value == TabletExecution.Stage.SETUP) onExecution()
-                else onLocal()
+            else -> when {
+                preparingVideo -> onUsb()
+                !local -> if (usbFirst) onUsb() else onWireless()
+                !localReady || TabletExecution.stage.value == TabletExecution.Stage.SETUP -> onExecution()
+                else -> onLocal()
+            }
         }
     }
-    private val secondary = ui.Action(R.drawable.ruta_bluetooth, "Sin cables", "Usa Bluetooth y Wi-Fi Direct.") {
+    private val secondary = ui.Action(R.drawable.ruta_usb, "Por USB", "Cable de datos") {
         when {
             state == Status.ACTIVE_SESSION -> onDisconnect()
-            !local -> onWireless()
+            !local -> if (usbFirst) onWireless() else onUsb()
             TabletExecution.stage.value == TabletExecution.Stage.SETUP -> onPhone()
             else -> onExecution()
         }
     }
-    private val divider = ui.divider()
-    private val stop = ui.button("Pausar Wi-Fi", R.drawable.ruta_pause) { onStopRadio() }.apply { visibility = GONE }
+    private val other = ui.textButton("Otras conexiones") { onOtherConnections() }
+    private val another = ui.textButton("Cambiar de móvil") { onAnotherPhone() }.apply { visibility = GONE }
+    private val stop = ui.textButton("Pausar búsqueda") { onStopRadio() }.apply { visibility = GONE }
+    private val assist = if (context.resources.configuration.smallestScreenWidthDp in 1..599)
+        ui.textButton("Ayudar a mi tablet") { onAssist() } else null
     private val connection = connectionPage()
 
     init {
         setBackgroundColor(ui.background)
-        panel.background = ui.rounded(ui.surface, if (ui.compact) 0 else 28)
-        panel.clipToOutline = true
+        val workspace = ui.vertical().apply {
+            background = ui.rounded(ui.surface, if (ui.compact) 0 else 28)
+            clipToOutline = true
+            addView(source.view, ui.lp())
+            addView(panel, ui.lp(FULL, 0, 1f))
+        }
         val root = if (ui.compact) ui.vertical() else ui.row()
         if (ui.compact) {
-            root.addView(brand(showExit = true), ui.lp(FULL, 62))
-            root.addView(panel, ui.lp(FULL, 0, 1f))
+            root.addView(brand(showExit = true), ui.lp(FULL, 56))
+            root.addView(workspace, ui.lp(FULL, 0, 1f))
             val bar = ui.row()
-            for (page in Destination.entries) {
+            for (page in Destination.tabs) {
                 bar.addView(navItem(page), ui.lp(0, WRAP, 1f))
             }
             root.addView(bar, ui.lp())
         } else {
             root.addView(sidebar(), ui.lp(ui.sideWidth, FULL))
-            root.addView(panel, ui.lp(0, FULL, 1f).apply {
+            root.addView(workspace, ui.lp(0, FULL, 1f).apply {
                 topMargin = ui.dp(16)
                 bottomMargin = ui.dp(16)
                 marginEnd = ui.dp(16)
@@ -142,16 +162,23 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
     private fun sidebar() = with(ui) {
         val content = vertical().apply {
             setPadding(dp(12), dp(12), dp(12), dp(18))
-            addView(brand(false), lp(FULL, 82))
-            addView(spacer(12))
-            for (page in Destination.entries) {
-                if (page == Destination.HELP && drawer) {
-                    addView(divider(), lp(FULL, 1).apply { setMargins(dp(16), dp(14), dp(16), dp(14)) })
-                }
-                addView(navItem(page), lp())
+            addView(brand(false), lp(FULL, if (drawer) 76 else 64))
+            addView(spacer(10))
+            fun separator() {
+                addView(divider(), lp(FULL, 1).apply { setMargins(dp(16), dp(14), dp(16), dp(14)) })
             }
+            addView(navItem(Destination.CONNECT), lp())
+            if (drawer) addView(label("Ajustes", 13, secondary, 500).apply {
+                ViewCompat.setAccessibilityHeading(this, true)
+                setPadding(dp(18), dp(22), dp(12), dp(8))
+            }) else separator()
+            for (page in listOf(Destination.DISPLAY, Destination.AUDIO, Destination.POWER))
+                addView(navItem(page), lp())
+            separator()
+            if (drawer) addView(plainItem(R.drawable.ruta_update, "Actualizaciones") { onUpdates() }, lp())
+            addView(navItem(Destination.HELP), lp())
             if (drawer) addView(plainItem(R.drawable.ruta_info, "Acerca de TabRuta") { onAbout() }, lp())
-            addView(spacer(22, 1f))
+            addView(spacer(18, 1f))
             addView(plainItem(R.drawable.ruta_power_settings_new, "Salir") { onExit() }.apply {
                 contentDescription = "Cerrar TabRuta"
             }, lp())
@@ -166,21 +193,19 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
             addView(image(icon, 24))
             if (drawer) addView(label(title, 15, secondary, 500), lp(0, WRAP, 1f).apply { marginStart = dp(16) })
             else gravity = Gravity.CENTER
+            contentDescription = title
             makeAction(this, 28, onClick)
         }
     }
 
     private fun navItem(page: Destination): View = with(ui) {
-        val icon = image(page.icon, 24)
-        val name = when {
-            drawer || !compact && page == Destination.EXECUTION -> page.label
-            compact && width < 400 && page == Destination.CONNECT -> "Inicio"
-            else -> page.compactLabel
-        }
+        val more = !drawer && page == Destination.HELP
+        val icon = image(if (more) R.drawable.ruta_more else page.icon, 24)
+        val name = if (drawer) page.label else page.compactLabel
         val label = label(name,
             if (drawer) 15 else 12, secondary, 500)
         val item = if (drawer) row() else vertical()
-        item.minimumHeight = dp(if (drawer) 56 else 76)
+        item.minimumHeight = dp(if (drawer) 56 else 72)
         val indicator: View
         if (drawer) {
             item.setPadding(dp(16), dp(8), dp(12), dp(8))
@@ -194,12 +219,12 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
                 gravity = Gravity.CENTER
                 addView(icon)
             }
-            item.addView(indicator, lp(if (compact) minOf(62, width / Destination.entries.size - 4) else 62, 33))
+            item.addView(indicator, lp(if (compact) minOf(62, width / Destination.tabs.size - 4) else 62, 33))
             label.gravity = Gravity.CENTER
             item.addView(label, lp(FULL, WRAP).apply { topMargin = dp(5) })
         }
         makeAction(item, 28) { navigate(page) }
-        item.contentDescription = page.label
+        item.contentDescription = if (more) "Más opciones" else page.label
         navigation[page] = { active ->
             val color = if (active) onSelected else secondary
             val fill = if (active) selected else Color.TRANSPARENT
@@ -224,43 +249,57 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
 
     private fun connectionPage(): ScrollView = with(ui) {
         val short = height < 650 || compact
+        val wide = paneWidth >= 720 && !largeText
+        val actions = if (wide) row() else vertical()
         val content = vertical().apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            val pad = dp(if (compact) 18 else 28)
-            setPadding(pad, dp(if (short) 16 else 30), pad, dp(22))
-            addView(spacer(4, 1f))
-            addView(art, lp(FULL, if (short) 100 else 162))
+            val pad = dp(if (compact) 16 else 28)
+            setPadding(pad, dp(if (short) 6 else 16), pad, dp(18))
+            addView(spacer(0, 1f))
+            addView(art, lp(FULL, if (short) 84 else 146))
             addView(progress, lp(54, 54))
-            addView(heading, lp().apply { topMargin = dp(if (short) 16 else 26) })
-            addView(caption, lp().apply { topMargin = dp(10) })
-            val group = vertical().apply {
-                background = rounded(item, 24)
-                clipToOutline = true
-                addView(primary.view, lp())
-                addView(divider, lp(FULL, 1).apply {
-                    marginStart = dp(if (compact) 58 else 68)
-                    marginEnd = dp(20)
-                })
-                addView(this@TabletHome.secondary.view, lp())
+            addView(heading, lp().apply { topMargin = dp(if (short) 10 else 22) })
+            addView(caption, lp(if (paneWidth >= 700) 610 else FULL).apply { topMargin = dp(10) })
+            listOf(primary.view, this@TabletHome.secondary.view).forEachIndexed { i, action ->
+                action.minimumHeight = dp(if (wide) 96 else 70)
+                action.background = ripple(if (i == 0) selected else item, 22)
+                actions.addView(action, if (wide) lp(0, WRAP, 1f).apply { if (i > 0) marginStart = dp(14) }
+                    else lp().apply { if (i > 0) topMargin = dp(8) })
             }
-            addView(group, lp(if (paneWidth >= 712) 608 else FULL).apply {
-                topMargin = dp(if (short) 24 else 36)
+            addView(actions, lp(if (wide) minOf(708, paneWidth - 72) else FULL).apply {
+                topMargin = dp(if (short) 18 else 32)
             })
-            addView(stop, lp(WRAP).apply { topMargin = dp(16) })
-            if (context.resources.configuration.smallestScreenWidthDp in 1..599) {
-                addView(button("Ayudar a mi tablet", R.drawable.ruta_tablet) { onAssist() }.also { assist = it },
-                    lp(WRAP).apply { topMargin = dp(12) })
-            }
-            addView(spacer(28, 1.3f))
-            val safety = row().apply {
+            val links = if (paneWidth >= 550 && !largeText) row() else vertical()
+            links.gravity = Gravity.CENTER
+            for (action in listOfNotNull(other, another, stop, assist)) links.addView(action, lp(WRAP))
+            addView(links, lp(WRAP).apply { topMargin = dp(8) })
+            addView(spacer(10, 1.25f))
+            addView(row().apply {
                 gravity = Gravity.CENTER
-                addView(image(R.drawable.ruta_directions_car, 19))
-                addView(label("Configura la conexión con el vehículo parado.", 14, secondary),
-                    lp(WRAP).apply { marginStart = dp(9) })
-            }
-            addView(safety, lp())
+                addView(image(R.drawable.ruta_directions_car, 18))
+                addView(label("Configura TabRuta con el coche parado.", 14, secondary),
+                    lp(WRAP).apply { marginStart = dp(8) })
+            }, lp())
         }
         scroll(content)
+    }
+
+    private fun details(text: String) {
+        if (caption.text != text) caption.text = text
+        caption.visibility = if (text.isBlank()) GONE else VISIBLE
+    }
+
+    private fun showLinks(more: Boolean = false, pause: Boolean = false, change: Boolean = false) {
+        other.visibility = if (more) VISIBLE else GONE
+        stop.visibility = if (pause) VISIBLE else GONE
+        another.visibility = if (change) VISIBLE else GONE
+        assist?.visibility = if (more) VISIBLE else GONE
+    }
+
+    private fun showSource() {
+        source.view.visibility = if (!parked && !preparingVideo && !showingWireless &&
+            (destination == Destination.CONNECT || destination == Destination.EXECUTION)) VISIBLE else GONE
+        source.select(local || destination == Destination.EXECUTION)
     }
 
     internal fun showSection(page: Destination, content: LinearLayout) = show(page, ui.scroll(content))
@@ -269,22 +308,25 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
 
     /** The decoder is starting behind this page. Keep its surface alive until the first frame. */
     internal fun showStarting() {
+        preparingVideo = true
+        showSource()
         heading.text = "Conectando…"
-        caption.text = "Preparando la imagen de Android Auto…"
+        details("Preparando la imagen de Android Auto…")
         progress.visibility = VISIBLE
         art.visibility = GONE
-        divider.visibility = GONE
         secondary.view.visibility = GONE
-        stop.visibility = GONE
-        primary.set(R.drawable.ruta_devices, "Ver conexión", "Abre los detalles de la conexión en TabRuta.")
+        showLinks()
+        primary.set(R.drawable.ruta_devices, "Ver conexión", "")
     }
 
     private fun show(page: Destination, view: View, pairing: Boolean = false) {
         showingWireless = pairing
         destination = page
+        showSource()
         panel.removeAllViews()
         panel.addView(view, LayoutParams(FULL, FULL))
-        for ((key, render) in navigation) render(key == page)
+        val tab = if (page == Destination.EXECUTION) Destination.CONNECT else page
+        for ((key, render) in navigation) render(key == tab)
         ViewCompat.setAccessibilityPaneTitle(panel, if (pairing) "Conexión inalámbrica" else page.label)
         onDestinationChanged(pairing || page != Destination.CONNECT)
     }
@@ -294,27 +336,21 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         val native = TabletExecution.local(s)
         if (local != native) {
             local = native
-            assist?.visibility = if (local) GONE else VISIBLE
             art.setImageResource(if (local) R.drawable.ruta_tablet else R.drawable.ruta_devices_art)
             if (local) art.setColorFilter(ui.blue) else art.clearColorFilter()
             val inset = if (local) ui.dp(14) else 0
             art.setPadding(inset, inset, inset, inset)
         }
+        showSource()
         if (parked) {
             val locked = ChargeToConnect.phase.value == ChargePhase.UNLOCK
             heading.text = if (locked) "Desbloquea la tablet" else "Esperando corriente"
-            caption.text = when {
-                locked -> "Desbloquea la tablet para continuar."
-                local -> "Al encender el coche se intentará iniciar Android Auto en la tablet."
-                WirelessSession.hasReturnTarget(context) -> "Al encender el coche, TabRuta volverá a buscar tu móvil."
-                else -> "Conecta el cargador para iniciar Android Auto."
-            }
+            details(if (locked) "" else "Android Auto se iniciará al conectar el cargador.")
             progress.visibility = GONE
             art.visibility = VISIBLE
-            divider.visibility = GONE
             secondary.view.visibility = GONE
-            stop.visibility = GONE
-            primary.set(R.drawable.ruta_charge, "Charge to Connect", "Abre Energía para usar la tablet sin corriente.")
+            showLinks()
+            primary.set(R.drawable.ruta_charge, "Conectar al cargar", "Ajustes de energía")
             return
         }
         if (local) return localConnection()
@@ -325,35 +361,42 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
         val busy = state in setOf(Status.CONNECTING, Status.RECONNECTING, Status.SEARCHING)
         val wireless = s.showsWifi() && s.wifiConnectionMode == WifiLauncherMode.NATIVE
         val medium = if (decision.primary == HomePrimaryPolicy.Connection.USB) "USB" else "Wi-Fi"
+        usbFirst = found
         heading.text = when {
             ChargeToConnect.phase.value == ChargePhase.GRACE -> "Se ha cortado la corriente"
-            live -> "Teléfono conectado"
+            live -> "Móvil conectado"
             busy || waking -> "Conectando…"
-            found -> "Teléfono detectado"
-            else -> "Conecta tu teléfono"
+            found -> "Móvil detectado"
+            else -> "Conecta tu móvil"
         }
-        caption.text = when {
-            ChargeToConnect.phase.value == ChargePhase.GRACE -> "En ${ChargePhase.GRACE_SECONDS} segundos se cerrará Android Auto. Puedes cancelarlo en Energía."
-            live -> "Android Auto por $medium · ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
-            busy -> decision.stage?.let { context.getString(it.label) } ?: "Acepta la conexión en el teléfono."
-            waking -> "Esperando la respuesta de Android Auto."
-            found -> "Selecciona Por USB y concede acceso en los dos dispositivos."
-            wireless -> "Pulsa Sin cables para elegir tu móvil o vincular uno nuevo."
-            else -> "Elige cómo quieres usar Android Auto en esta tablet."
-        }
+        details(when {
+            ChargeToConnect.phase.value == ChargePhase.GRACE -> "Se cerrará Android Auto en ${ChargePhase.GRACE_SECONDS} segundos."
+            live -> "Android Auto · $medium"
+            busy -> decision.stage?.let { context.getString(it.label) } ?: "Esperando al móvil…"
+            waking -> "Esperando a Android Auto…"
+            else -> ""
+        })
         art.visibility = if (busy || waking) GONE else VISIBLE
         progress.visibility = if (busy || waking) VISIBLE else GONE
-        divider.visibility = if (busy && !wireless) GONE else VISIBLE
-        secondary.view.visibility = if (busy && !wireless) GONE else VISIBLE
+        secondary.view.visibility = if (busy || waking) GONE else VISIBLE
         when {
-            live -> primary.set(R.drawable.ruta_devices, "Volver a Android Auto", "Continúa en la pantalla de proyección.")
-            busy -> primary.set(R.drawable.ruta_pause, "Cancelar", "Detén este intento de conexión.", ui.error, false)
-            else -> primary.set(R.drawable.ruta_usb, "Por USB", "Usa un cable USB-C de datos.")
+            live -> {
+                primary.set(R.drawable.ruta_devices, "Volver a Android Auto", "")
+                secondary.set(R.drawable.ruta_power_settings_new, "Desconectar", "", ui.error, false)
+            }
+            busy || waking -> {
+                state = Status.CONNECTING
+                primary.set(R.drawable.ruta_pause, "Cancelar", "", ui.error, false)
+            }
+            else -> {
+                val cable = if (found) primary else secondary
+                val radio = if (found) secondary else primary
+                cable.set(R.drawable.ruta_usb, "Por USB", "Cable de datos")
+                radio.set(R.drawable.ruta_bluetooth, "Sin cables", "Bluetooth y Wi-Fi")
+            }
         }
-        if (live) secondary.set(R.drawable.ruta_power_settings_new, "Desconectar",
-            "Finaliza la proyección y el audio.", ui.error, false)
-        else secondary.set(R.drawable.ruta_bluetooth, "Sin cables", "Busca tu móvil y conéctalo por Bluetooth y Wi-Fi.")
-        stop.visibility = if (wireless && !live && !busy) VISIBLE else GONE
+        val idle = !busy && !live && !waking
+        showLinks(more = idle, pause = wireless && idle, change = live)
     }
 
     private fun localConnection() {
@@ -373,29 +416,27 @@ class TabletHome(ctx: Context) : FrameLayout(ContextThemeWrapper(ctx, R.style.Th
             setup -> TabletExecution.problem?.title ?: "Proyección local no disponible"
             else -> "Android Auto en esta tablet"
         }
-        caption.text = when {
-            grace -> "En ${ChargePhase.GRACE_SECONDS} segundos se cerrará la proyección."
-            live -> "Proyección local · ${HeadUnitScreenConfig.getNegotiatedWidth()} × ${HeadUnitScreenConfig.getNegotiatedHeight()} px"
-            busy -> "Esperando la respuesta del servidor de la tablet."
-            !localReady -> "Configura Android Auto en esta tablet para usarlo sin móvil."
-            setup -> TabletExecution.problem?.explanation ?: "Revisa la configuración de Android Auto."
-            else -> "Si el servidor de Android Auto está activo, su imagen aparecerá en TabRuta."
-        }
+        details(when {
+            grace -> "Se cerrará Android Auto en ${ChargePhase.GRACE_SECONDS} segundos."
+            live -> "Proyección local"
+            busy -> "Esperando al servidor de Google…"
+            !localReady -> "Instala o activa Android Auto en la tablet."
+            setup -> TabletExecution.problem?.explanation.orEmpty()
+            else -> "Necesitas el servidor de Android Auto activo."
+        })
         art.visibility = if (busy) GONE else VISIBLE
         progress.visibility = if (busy) VISIBLE else GONE
-        stop.visibility = GONE
-        divider.visibility = if (busy) GONE else VISIBLE
-        secondary.view.visibility = divider.visibility
+        showLinks()
+        secondary.view.visibility = if (busy || !localReady && !setup) GONE else VISIBLE
         when {
-            live -> primary.set(R.drawable.ruta_devices, "Volver a Android Auto", "Continúa en la pantalla de proyección.")
-            busy -> primary.set(R.drawable.ruta_pause, "Cancelar", "Detén el inicio de Android Auto.", ui.error, false)
-            !localReady -> primary.set(R.drawable.ruta_tablet, "Configurar Android Auto", "Comprueba la aplicación de Google.")
-            setup -> primary.set(R.drawable.ruta_tablet, "Ver opciones", "Consulta el diagnóstico y la configuración local.")
-            else -> primary.set(R.drawable.ruta_play_arrow, "Conectar en esta tablet",
-                "Usa el servidor de esta tablet.")
+            live -> primary.set(R.drawable.ruta_devices, "Volver a Android Auto", "")
+            busy -> primary.set(R.drawable.ruta_pause, "Cancelar", "", ui.error, false)
+            !localReady -> primary.set(R.drawable.ruta_tablet, "Configurar Android Auto", "")
+            setup -> primary.set(R.drawable.ruta_tablet, "Ver opciones", "")
+            else -> primary.set(R.drawable.ruta_play_arrow, "Conectar en esta tablet", "")
         }
-        if (live) secondary.set(R.drawable.ruta_power_settings_new, "Desconectar", "Finaliza la proyección y el audio.", ui.error, false)
-        else if (setup) secondary.set(R.drawable.ruta_bluetooth, "Usar mi móvil", "Vuelve a Bluetooth y Wi-Fi o USB sin borrar vínculos.")
-        else secondary.set(R.drawable.ruta_devices, "Cambiar ejecución", "Consulta los pasos de inicio o usa un móvil.")
+        if (live) secondary.set(R.drawable.ruta_power_settings_new, "Desconectar", "", ui.error, false)
+        else if (setup) secondary.set(R.drawable.ruta_bluetooth, "Usar mi móvil", "")
+        else secondary.set(R.drawable.ruta_tablet, "Configurar Android Auto", "")
     }
 }

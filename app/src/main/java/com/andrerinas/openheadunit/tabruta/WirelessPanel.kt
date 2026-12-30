@@ -63,20 +63,9 @@ internal class WirelessPanel(
     private fun action(icon: Int, name: String, description: String, click: () -> Unit) =
         ui.Action(icon, name, description, click).view
 
-    private fun group(views: List<View>) = with(ui) {
-        if (views.isEmpty()) return@with
-        val list = vertical().apply {
-            background = rounded(item, 22)
-            clipToOutline = true
-            for ((index, view) in views.withIndex()) {
-                if (index > 0) addView(divider(), lp(FULL, 1).apply {
-                    marginStart = dp(if (compact) 60 else 70)
-                    marginEnd = dp(16)
-                })
-                addView(view, lp())
-            }
-        }
-        content.addView(list, lp().apply { topMargin = dp(4) })
+    private fun group(views: List<View>) {
+        if (views.isNotEmpty()) content.addView(ui.group(*views.toTypedArray(), inset = if (ui.compact) 54 else 62),
+            ui.lp().apply { topMargin = ui.dp(4) })
     }
 
     private fun addButton(label: String, icon: Int, click: () -> Unit) {
@@ -87,9 +76,9 @@ internal class WirelessPanel(
         showChargeProgress(LinkStep.IDLE)
         val pairing = state.pairing != null
         begin(state.message ?: when {
-            state.items.isNotEmpty() -> "Elige tu móvil. Si es la primera vez, confirma el código en las dos pantallas."
-            state.searching -> "Buscando teléfonos… Deja abierto Ajustes → Conexiones → Bluetooth en el móvil para que sea visible."
-            else -> "Todavía no aparece el móvil. Abre sus ajustes de Bluetooth y vuelve a buscar desde la tablet."
+            state.items.isNotEmpty() -> "Elige tu móvil y confirma el código si aparece."
+            state.searching -> "Buscando… Mantén abiertos los ajustes de Bluetooth del móvil."
+            else -> "Abre Bluetooth en el móvil y vuelve a buscar."
         }, state.searching || pairing)
         if (state.items.isNotEmpty()) {
             val sameNames = state.items.groupingBy { it.name }.eachCount()
@@ -103,7 +92,7 @@ internal class WirelessPanel(
                     val detail = when {
                         state.pairing == item.address -> "Esperando confirmación…"
                         !bonded -> "Vincular y conectar"
-                        state.preferred == item.address -> "Último móvil · Conectar"
+                        state.preferred == item.address -> "Último móvil usado"
                         else -> "Conectar a Android Auto"
                     }
                     action(R.drawable.ruta_bluetooth, name, detail) { select(item) }.apply {
@@ -116,18 +105,18 @@ internal class WirelessPanel(
         if (!pairing) {
             if (!state.searching) addButton(if (state.items.isEmpty()) "Buscar de nuevo" else "Buscar otro móvil",
                 R.drawable.ruta_settings_bluetooth, discover)
-            content.addView(section("Si no aparece"), lp())
+            content.addView(section("Si no aparece tu móvil"), lp())
             group(buildList {
                 add(action(R.drawable.ruta_tablet, "Hacer visible la tablet",
-                    "También puedes iniciar la vinculación desde el móvil.", invite))
+                    "Vincular desde el móvil", invite))
                 if (state.other) add(action(R.drawable.ruta_info,
                     if (state.expanded) "Ocultar equipos sin identificar" else "Ver equipos sin identificar",
-                    "Algunos móviles no indican qué tipo de dispositivo son.", unknown))
-                add(action(R.drawable.ruta_network_wifi, "Usar el punto de acceso del móvil",
-                    "Conexión alternativa sin emparejamiento Bluetooth.", alternative))
+                    "", unknown))
+                if (state.items.isEmpty()) add(action(R.drawable.ruta_hotspot, "Punto de acceso del móvil",
+                    "Sin vinculación Bluetooth", alternative))
             })
         }
-        addButton("Volver", R.drawable.ruta_devices, close)
+        addButton("Volver", R.drawable.ruta_back, close)
     }
 
     fun progress(p: LinkState) = with(ui) {
@@ -149,7 +138,7 @@ internal class WirelessPanel(
             LinkStep.ASSOCIATED -> "Wi-Fi confirmado. Preparando la proyección…"
             LinkStep.RECOVERING -> "Retomando la conexión con $label…"
             LinkStep.SECURING -> "Wi-Fi conectado. Iniciando Android Auto…"
-            LinkStep.ASSISTING -> "Abre esta misma versión de TabRuta en el móvil. Pulsa «Ayudar a mi tablet» y elige esta tablet."
+            LinkStep.ASSISTING -> "En TabRuta del móvil, pulsa «Ayudar a mi tablet» y elige esta tablet."
             LinkStep.FAILED -> p.detail
             LinkStep.IDLE -> return@with
         }, !failure)
@@ -162,13 +151,13 @@ internal class WirelessPanel(
                 phone.bonded -> "Volver a intentar"
                 else -> "Vincular de nuevo"
             }, R.drawable.ruta_play_arrow, retry)
-            content.addView(section("Otras formas de conectar"), lp())
+            content.addView(section("Otras conexiones"), lp())
             group(buildList {
                 if (p.offerAssist) add(action(R.drawable.ruta_devices, "Completar desde el móvil",
-                    "Usa TabRuta en el móvil para reconocer la red de la tablet.", assist))
-                add(action(R.drawable.ruta_network_wifi, "Usar el punto de acceso del móvil",
-                    "El servidor de Android Auto permite conectar sin escribir la dirección.", alternative))
-                add(action(R.drawable.ruta_usb, "Por USB", "Conecta el móvil con un cable de datos.", usb))
+                    "Reconocer la red con TabRuta", assist))
+                add(action(R.drawable.ruta_hotspot, "Punto de acceso del móvil",
+                    "Con el servidor de Android Auto", alternative))
+                add(action(R.drawable.ruta_usb, "Por USB", "Cable de datos", usb))
             })
         } else if (waiting) {
             content.addView(note("Comprueba que en el móvil aparece «${p.detail}». Solo se compartirá la dirección de esta red por Bluetooth."), lp())
@@ -199,18 +188,14 @@ internal class WirelessPanel(
             content.addView(progressRow, lp())
             val network = if (p.route == NativeStrategy.HOTSPOT) "Red local de la tablet" else "Wi-Fi Direct"
             val hint = when (p.step) {
-                LinkStep.CALLS_HINT, LinkStep.HANDS_FREE ->
-                    "Si el móvil indica que se está conectando, deja que termine. Puede que no aparezca ningún aviso."
-                LinkStep.WAITING -> "Android Auto elegirá la red automáticamente. Deja el Wi-Fi activado en el móvil."
-                LinkStep.ANSWERED, LinkStep.SENDING -> "Mantén el Wi-Fi activado. Solo tienes que aceptar si el móvil te pide permiso."
-                LinkStep.JOINING -> "La tablet ha enviado la red. Android Auto se conecta sin que elijas el Wi-Fi a mano."
-                LinkStep.ASSOCIATED -> "El móvil ya está en la red de la tablet."
-                LinkStep.RECOVERING -> "TabRuta lo intenta de nuevo automáticamente. Mantén el Wi-Fi y el Bluetooth activados."
-                LinkStep.SECURING -> "La tablet espera el inicio de la proyección."
-                else -> "Mantén el Wi-Fi y el Bluetooth activados en los dos dispositivos."
+                LinkStep.WAITING, LinkStep.ANSWERED -> "Deja el Wi-Fi activado."
+                LinkStep.CALLS_HINT, LinkStep.HANDS_FREE -> "La conexión sigue en curso."
+                LinkStep.RECOVERING -> "Reintento automático"
+                else -> ""
             }
-            content.addView(note("$network · $hint"), lp())
+            content.addView(note(if (hint.isEmpty()) network else "$network · $hint"), lp())
         }
-        addButton(if (failure || p.step == LinkStep.SECURING) "Volver" else "Cancelar", R.drawable.ruta_pause, close)
+        val goBack = failure || p.step == LinkStep.SECURING
+        addButton(if (goBack) "Volver" else "Cancelar", if (goBack) R.drawable.ruta_back else R.drawable.ruta_pause, close)
     }
 }

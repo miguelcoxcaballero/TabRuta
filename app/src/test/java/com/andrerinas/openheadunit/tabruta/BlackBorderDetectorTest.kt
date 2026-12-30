@@ -122,11 +122,115 @@ class BlackBorderDetectorTest {
         }
     }
 
+    @Test fun darkMapGradientBeforeTheBrightTransitionNeverGetsCut() {
+        for (size in listOf(800 to 480, 1280 to 720, 1920 to 1080, 1920 to 1200)) {
+            val (w, h) = size
+            for (edge in 1..10) {
+                val measured = requireNotNull(BlackBorderDetector.measure(w, h, 1f, 1f, false) { x, y ->
+                    when (minOf(x, y, w - 1 - x, h - 1 - y)) {
+                        in 0 until edge -> 0
+                        edge -> 0x07090b
+                        edge + 1 -> 0x0b0d0e
+                        edge + 2 -> 0x101214
+                        edge + 3 -> 0x141515
+                        else -> 0x464b56
+                    }
+                })
+                val trim = requireNotNull(measured.confirmedBy(measured)).withSafetyMargin()
+                assertEquals(BorderFit(w, h, edge, edge, edge, edge), measured)
+                assertTrue(trim.left < edge)
+                assertEquals(trim.left * 2560f / w, trim.inputX(0f, 2560f, trim.offsetX(2560f)), .001f)
+                assertEquals(1600f - trim.bottom * 1600f / h, trim.inputY(1600f, 1600f, trim.offsetY(1600f)), .001f)
+            }
+        }
+        assertEquals(4, BorderFit(1280, 720, 6, 6, 6, 6).withSafetyMargin().left)
+        assertEquals(5, BorderFit(2560, 1440, 8, 8, 8, 8).withSafetyMargin().top)
+        val raw = BorderFit(1280, 720, 0, 2, 1, 3)
+        assertEquals(BorderFit(1280, 720, 0, 1, 0, 2), raw.withSafetyMargin())
+    }
+
     @Test fun smallIrregularLightRunAtTheEdgeIsRealContent() {
         val result = BlackBorderDetector.measure(1280, 720, 1f, 1f, false) { x, y ->
             if (x < 8 && y in 120..155) 0xeeeeee
             else if (x < 8 || y < 8 || x >= 1272 || y >= 712) 0 else 0xcccccc
         }
         assertNull(result)
+    }
+
+    @Test fun aReturnButtonOutsideTheCentralSampleCanOnlyReduceAllFourInsets() {
+        for ((w, h) in listOf(1280 to 720, 1920 to 1080, 2560 to 1440)) {
+            for (first in listOf(0, 2, 4, 6, 8)) {
+                val result = requireNotNull(BlackBorderDetector.measure(w, h, 1f, 1f, false) { x, y ->
+                    val radius = h / 28
+                    val dx = x - first - radius
+                    val dy = y - first - radius
+                    if (dx * dx + dy * dy <= radius * radius + 1) 0x35383f
+                    else if (x in 9 until w - 9 && y in 9 until h - 9) 0xbcbcbc else 0
+                })
+                assertEquals(first, result.left)
+                assertEquals(first, result.top)
+                val applied = result.common().onScreen(2560, 1600).withSafetyMargin()
+                assertTrue(applied.left <= first * 2560 / w)
+                assertEquals(applied.common(), applied)
+                assertEquals(applied.inputX(0f, 2560f, 0f), applied.inputY(0f, 1600f, 0f), .001f)
+                if (first == 0) assertEquals(0, applied.left) else assertTrue(applied.left > 0)
+            }
+        }
+    }
+
+    @Test fun tinyControlsBetweenSamplesAreProtectedEverywhereAlongThePerimeter() {
+        for (h in listOf(720, 1080, 1440)) {
+            val w = h * 8 / 5
+            val frame = h / 120
+            val first = frame - 3
+            val area = BlackBorderDetector.Area(0, 0, w, h)
+            for (side in 0..3) for (color in listOf(0x39383a, 0x121415)) {
+                val fit = requireNotNull(BlackBorderDetector.detect(area, false, adaptive = true) { x, y ->
+                    val u = if (side == 1) w - 1 - x else x
+                    val v = if (side == 3) h - 1 - y else y
+                    val detail = if (side < 2) u in first until frame && v in h / 2 until h / 2 + 4
+                        else v in first until frame && u in w / 2 until w / 2 + 4
+                    when {
+                        detail -> color
+                        minOf(x, y, w - 1 - x, h - 1 - y) < frame -> 0
+                        else -> 0xcccccc
+                    }
+                })
+                val safe = fit.common().onScreen(2560, 1600).withSafetyMargin()
+                assertEquals(safe, safe.common())
+                assertTrue(safe.left in 1 until first * 1600 / h)
+            }
+        }
+    }
+
+    @Test fun aNightButtonAndVariableStatusBarsBoundTheCommonFrame() {
+        val screen = BlackBorderDetector.Area(0, 0, 1152, 720)
+        for (extra in 0..9) {
+            val frame = requireNotNull(BlackBorderDetector.detect(screen, false, adaptive = true) { x, y ->
+                when {
+                    x in 3..54 && y in 3..54 -> 0x111414
+                    x < 7 || y < 7 || x >= 1145 - extra || y >= 713 - extra -> 0
+                    else -> 0x303234
+                }
+            })
+            assertEquals(3, frame.common().left)
+            val applied = frame.common().onScreen(2560, 1600).withSafetyMargin()
+            assertEquals(BorderFit(2560, 1600, 4, 4, 4, 4), applied)
+        }
+    }
+
+    @Test fun repeatedDarkOrUnequalPanelEdgesCanStillProveASmallerCommonFrame() {
+        val a = BlackBorderDetector.Area(0, 0, 1280, 720)
+        for (tone in listOf(0x101114, 0x141415, 0x222426)) {
+            val found = BlackBorderDetector.detect(a, false, adaptive = true) { x, y ->
+                if (x < 5 || y < 5 || x >= 1266 || y >= 714) 0 else tone
+            }
+            assertEquals(BorderFit(1280, 720, 5, 5, 5, 5), found?.common())
+        }
+        for (bars in 0..2) {
+            assertNull(BlackBorderDetector.detect(a, false, adaptive = true) { x, y ->
+                if (bars == 0 || bars == 1 && x in 4..1275 || bars == 2 && y in 4..715) 0x121415 else 0
+            })
+        }
     }
 }

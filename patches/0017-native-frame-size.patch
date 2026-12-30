@@ -1,0 +1,13 @@
+--- a/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/aap/AapProjectionActivity.kt
+@@ -3532,7 +3532,9 @@
+         // A renderer replacement while driving reuses the initial decision, never starts a zoom.
+         val previousFit = borderZoom?.fit
+         borderZoom = if (StreamBorders.enabled(this) && (overlayState == OverlayState.STARTING || previousFit != null))
+-            StreamBorders(view, previousFit) { videoDecoder.lastFrameRenderedMs } else null
++            StreamBorders(view, previousFit, decoderSize = { videoDecoder.videoSize }) {
++                videoDecoder.lastFrameRenderedMs
++            } else null
+         container.addView(borderZoom ?: view)
+         videoDecoder.softwareYuvFrameSink = projectionView as? SoftwareYuvFrameSink
+         if (videoDecoder.softwareYuvFrameSink != null) {

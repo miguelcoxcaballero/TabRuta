@@ -1,28 +1,32 @@
-# Comprobación de TabRuta 1.1.7
+# Comprobación de TabRuta 1.1.8
 
 TabRuta es un receptor experimental. Android Auto se ejecuta en el móvil o, si es compatible, en la tablet.
 La compatibilidad completa requiere una prueba con la tablet y el móvil
 que vayas a utilizar. Las pruebas de software no miden el alcance de la radio,
 la latencia de tu teléfono, la temperatura ni el sonido real de tu vehículo.
 
-## Ejecución y bordes en la versión 1.1.7
+## Interfaz y bordes en la versión 1.1.8
 
-Pasaron 1.233 pruebas JUnit en 91 clases, sin omisiones, y 19 pruebas de distribución. En 440 casos de vídeo H.264 y 120 de H.265 generados para esta prueba, el detector no recortó contenido ni añadió zoom a imágenes sin marco. En tres de los casos H.264 con márgenes se conservó un píxel del borde.
+Pasaron 1.246 pruebas de Android y Kotlin en 91 clases, sin fallos ni omisiones, y 19 pruebas de distribución. El arranque al recibir corriente mantiene el indicador centrado y el fondo negro.
+
+En 680 secuencias de tres fotogramas sintéticos se verificó que el recorte deja margen para el contenido y que los toques corresponden a la imagen transformada. Se usaron H.264 y H.265, con y sin los márgenes del panel 16:10. Los casos de un solo píxel pueden conservar el tamaño original.
 
 Se revisó el manifiesto de Android Auto 18.3.665024 en las variantes para Android 10 y Android 12 o posteriores. Google declara como privados (`android:exported="false"`) el servicio de la unidad principal y la actividad de proyección. La ruta local utiliza el [servidor documentado por Google](https://developer.android.com/training/cars/testing/dhu). Una APK instalada no demuestra que ese servidor esté activo ni que la tablet tenga los permisos necesarios.
 
+- Se cambia el perfil desde **Pantalla → Calidad de imagen** y se comprueba que los cinco perfiles conservan la opción **Quitar bordes negros**. También se comprueban los selectores de audio y origen, el menú compacto y los accesos a las actualizaciones.
+- Se simula la copia de la superficie de vídeo sobre un panel de 2560 × 1600 en las API 29 y 36, incluida la negociación automática de distintas resoluciones. Se comprueba que la imagen no se reescale a 1080p antes de medirla y que los cuatro recortes sean iguales durante y después de la animación.
 - Se prueba el selector con la aplicación de Google ausente, desactivada, instalada y sin firma de confianza. En **Proyección local**, las pruebas de red usan un servidor TCP de prueba. Cubren el puerto cerrado, el arranque tardío, la entrega de la única conexión al receptor y la cancelación. Se comprueba que un puerto abierto por sí solo no se anuncie como Android Auto y que se pueda volver al móvil vinculado.
 - La selección de versiones se prueba con listados desordenados, betas, otros procesadores, versiones de Android y páginas que cambian. Las pruebas opcionales leen capturas HTML y tres archivos de Android Auto fuera del repositorio mediante `TABRUTA_AA_TEST_DIR`. El producto no incluye estos archivos.
-- Se usan imágenes sintéticas de 800 × 480 a 2560 × 1600, ruido leve en negro, esquinas curvas, márgenes negociados y barras de navegación. Se comprueban los toques inversos, la ausencia de vídeo, los resultados incompatibles y la sustitución del renderizador.
+- Se usan imágenes sintéticas de 800 × 480 a 2560 × 1600, ruido leve en negro, esquinas curvas, márgenes negociados y barras de navegación. Se comprueban los toques inversos, el contorno adelantado de una flecha en la esquina superior izquierda, fondos nocturnos, la ausencia de vídeo, los resultados incompatibles y la sustitución del renderizador.
 - En las API 29 y 36 se simula un mapa que aparece pasados seis segundos, una superficie aún inaccesible a los veinte segundos y un decodificador que inicialmente devuelve `ERROR_SOURCE_NO_DATA`. Se verifica que el mapa quede visible durante la búsqueda, que el zoom tenga pasos intermedios y se pause al tocar, que el ajuste sea único y que la medición termine a los 30 segundos. Las pruebas incluyen cancelar con una copia de vídeo aún pendiente.
-- Para comprobar la proyección real, con el coche parado compara dos conexiones al mismo móvil con el ajuste desactivado y activado. Revisa las curvas de las esquinas y los botones de los extremos. Si el marco aparece después del mapa, comprueba que la transición se pause al tocar. Una escena incierta debe conservar su tamaño. Consulta **Ayuda → Diagnóstico y permisos → Bordes** y repite con **Charge to Connect** y en modo nocturno.
+- Para comprobar la proyección real, con el coche parado compara dos conexiones al mismo móvil con el ajuste desactivado y activado. Alterna los perfiles de 720p a 30 y 60 fps, Automática, 1080p y 1440p. Revisa los cuatro lados, las curvas de las ventanas y la flecha superior izquierda. Si el marco aparece después del mapa, comprueba que la transición se pause al tocar. Una escena incierta debe conservar su tamaño. Consulta **Ayuda → Diagnóstico y permisos → Bordes** y repite con **Conectar al cargar** y en modo nocturno.
 - En una tablet con Android Auto, prueba **Conectar en esta tablet** con el servidor apagado. Comprueba si aparece el diagnóstico de servidor inactivo y si **Usar mi móvil** recupera la fuente anterior. Con el servidor activo, verifica que una sesión establezca vídeo y audio dentro de TabRuta. El servidor necesita iniciarse desde la aplicación de Google.
 
 No se ha verificado la salida del decodificador físico ni la autorización del servidor de Google en una Galaxy Tab real.
 
 ### Reproducir la prueba de vídeo comprimido
 
-Con el proyecto Android preparado, JDK 21 y FFmpeg con libx264, puedes ejecutar la prueba desde la raíz del proyecto en Linux o macOS.
+Con el proyecto Android preparado, JDK 21 y FFmpeg con libx264 y libx265, puedes ejecutar la prueba desde la raíz del proyecto en Linux o macOS.
 
 ```bash
 ./gradlew :app:bundleDebugClassesToRuntimeJar
@@ -32,7 +36,9 @@ stdlib=$(find "$cache/org.jetbrains.kotlin/kotlin-stdlib/2.4.20" -name 'kotlin-s
 java -cp "$clases:$stdlib" scripts/ProbarBordes.java
 ```
 
-El programa genera 440 pares de fotogramas sintéticos con fondos claros y oscuros, curvas, barras negras y franjas de color en movimiento. Los codifica en H.264 4:2:0 y pasa los píxeles decodificados al detector de TabRuta. Hay 360 casos sin márgenes adicionales en 800 × 480, 1280 × 720 y 1920 × 1080. Los otros 80 simulan la zona 16:10 del panel dentro de un vídeo 16:9. Comprueba las posiciones táctiles sobre 2560 × 1600 y rechaza cualquier ajuste que recorte contenido o invente un marco. Acepta conservar un píxel si la compresión dificulta distinguir el límite.
+Primero se colocan detalles de 4 a 80 píxeles en 1.836 posiciones a lo largo de los cuatro lados, con un saliente de tres píxeles. Se exige un recorte positivo y que el zoom deje el detalle entero dentro de la pantalla. Se comprueban las tres resoluciones del vídeo sobre un panel de 2560 × 1600.
+
+El programa genera 680 secuencias de tres fotogramas con fondos claros y oscuros, curvas, barras negras y franjas en movimiento. Son 600 casos H.264 de 800 × 480, 1280 × 720 y 1920 × 1080, y 80 H.265 de 2560 × 1440. Los codifica en 4:2:0 y pasa los píxeles decodificados al detector. Cada secuencia se comprueba tanto por la vía rápida de dos lecturas como por la detección adaptativa de tres. Incluye vídeo a 30 y 60 fps, compresión a distintos niveles y márgenes negociados. Comprueba la igualdad de los cuatro recortes y las posiciones táctiles en 2560 × 1600.
 
 ## Arranque con fondo negro en la versión 1.1.5
 
@@ -55,13 +61,13 @@ aviso del primer fotograma. El ensayo con un móvil real queda pendiente.
 | Otro arranque | Un corte inferior a tres segundos mantiene la sesión. Tras aparcar y volver, una imagen atrasada de la sesión anterior no puede quitar el nuevo indicador. |
 
 Para comprobarlo con el coche parado, completa una conexión inalámbrica,
-activa **Energía → Charge to Connect** y deja TabRuta abierta. Quita la corriente
+activa **Energía → Conectar al cargar** y deja TabRuta abierta. Quita la corriente
 durante más de tres segundos. Vuelve a conectarla y espera sin tocar la pantalla.
 Repite el ciclo y esta vez toca el fondo negro mientras se conecta. En ambos
 casos debe aparecer Android Auto al llegar la imagen. Comprueba el desbloqueo
 si Android pide el PIN.
 
-## Charge to Connect en la versión 1.1.4
+## Conectar al cargar (Charge to Connect en la versión 1.1.4)
 
 ### Comprobaciones en Android 10
 
@@ -121,7 +127,7 @@ alimentación auxiliar del adaptador. Algunos vehículos cortan la salida con re
 La APK 1.1.2 exigía Android 11 (API 30). La 1.1.3 admite Android 10 (API 29)
 y conserva el identificador de aplicación y la firma de las versiones anteriores.
 Si aparece un error al analizar el paquete en una S5e con Android 10, abre
-`TabRuta-1.1.7.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.7).
+`TabRuta-1.1.8.apk` desde [GitHub Releases](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.8).
 Falta validar la conexión inalámbrica, el sonido y la proyección en una S5e física.
 
 | Comprobación | Resultado |
@@ -156,14 +162,14 @@ componente se carga después del servicio de conexión en el arranque comprobado
 | APK de distribución | Firma v3 comprobada con `apksigner`. Las 10 bibliotecas ARM64 y el paquete superaron las comprobaciones de alineación para páginas de 16 KB. |
 | Emulador de Android 15, versión anterior | En la versión 1.1.0 se actualizó la 1.0.0 de depuración x86_64. Se verificaron el inicio, el diálogo de ubicación, la búsqueda de teléfonos y el acceso a Ayuda a 1280 × 800. |
 | Inhouse Services Updater | El verificador confirmó los 26 archivos de la revisión fijada. Pasaron 28 pruebas de JavaScript y 39 de Python del repositorio original. Se probó la interfaz extraída de la APK en Chromium con catálogos y puente nativo simulados. |
-| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.7) sin desinstalar la anterior. |
+| WebView de emuladores | En Android 11 con WebView 83 y TabRuta 1.1.1, el panel quedó en blanco porque el navegador carece de `replaceChildren`. En Android 15 con 1.1.0 se detuvo el proceso de renderizado. Actualiza Android System WebView o instala la APK del [release de GitHub](https://github.com/miguelcoxcaballero/TabRuta/releases/tag/v1.1.8) sin desinstalar la anterior. |
 | Empaquetado y publicación simulada | 13 pruebas superadas con Python y Git local. |
 | Interfaz web | 9 anchos de pantalla probados en Chromium, con navegación por teclado y comprobaciones en modo oscuro. |
 | Galaxy Tab S8 y teléfono | Falta comprobar la proyección, el sonido y las llamadas con ambos dispositivos físicos. |
 
 La huella SHA-256 del certificado de firma de esta distribución es
 `19aac51b3b992573761fdc23425c42b1f02cd47834535aaeebee6686ddbf7de2`.
-Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.7.apk`.
+Puedes consultarla con `apksigner verify --print-certs TabRuta-1.1.8.apk`.
 La huella del archivo, que cambia con cada compilación, figura en la web
 de descarga y en `SHA256SUMS.txt`.
 
@@ -236,12 +242,12 @@ la configuración. Empieza con el perfil de **1080p** y un volumen moderado.
 | 7. Reconexión | Desconecta el cable, espera a que vuelva el inicio y repite tres veces. Si el móvil ofrece guardar la tablet como dispositivo conocido, comprueba la reconexión. |
 | 8. Wi-Fi Direct | Con el cable desconectado, activa Wi-Fi y Bluetooth en ambos equipos. Usa **Sin cables**, vincula el teléfono y confirma el código en las dos pantallas. Acepta los avisos de Android Auto en el móvil. Repite las pruebas de vídeo, audio y voz. |
 | 9. Llamadas | Haz una llamada de prueba con consentimiento y comprueba qué equipo recibe la voz. Depende de Bluetooth HFP. El audio puede permanecer en el móvil o pasar al manos libres del coche. |
-| 10. Cierre | Detén la sesión, pulsa **Pausar Wi-Fi** si aparece y elige **Salir** en la barra lateral. En ventanas estrechas usa el icono de encendido. Comprueba que el audio y el uso de micrófono se detienen. |
+| 10. Cierre | Detén la sesión, pulsa **Pausar búsqueda** si aparece y elige **Salir** en la barra lateral. En ventanas estrechas usa el icono de encendido. Comprueba que el audio y el uso de micrófono se detienen. |
 | 11. Fluidez | Activa **Mostrar FPS**, vuelve a conectar y mueve el mapa. Compara Entrada y Salida durante un minuto a 1080p y a 720p. Prueba USB y Wi-Fi. Anota si el teléfono se calienta. |
 | 12. Dirección de red oculta | Con ubicación activa, deja que la tablet pruebe ambas redes. Si ofrece ayuda desde el móvil, abre la misma versión allí y selecciona la tablet vinculada. Cancela y comprueba que la espera termina. |
-| 13. Actualizaciones | Entra en **Ayuda → Actualizaciones**. El canal B se elige inicialmente y solo incluye versiones revisadas. Si quieres las de desarrollo, selecciona **Version A**, lee el aviso, pulsa **I understand** y desliza. El cambio de canal no instala nada sin permiso. |
+| 13. Actualizaciones | Entra en **Actualizaciones**. El canal B se elige inicialmente y solo incluye versiones revisadas. Si quieres las de desarrollo, selecciona **Version A**, lee el aviso, pulsa **I understand** y desliza. El cambio de canal no instala nada sin permiso. |
 | 14. Solo llamadas | Con ambos equipos vinculados, pulsa el móvil una vez. Mantén el Wi-Fi activo. Comprueba que se esperan por separado la respuesta de Android Auto y la conexión Wi-Fi sin ofrecer un reintento durante la negociación. Consulta los tiempos de **Último enlace** en **Ayuda → Diagnóstico y permisos**. |
-| 15. Volver a conectar | Después de proyectar, con el receptor activo, desconecta el móvil y vuelve a acercarlo. Desbloquea la tablet y abre TabRuta. Comprueba que intenta contactar con el último móvil que proyectó. Pulsa **Pausar Wi-Fi** y verifica que ya no reintenta. |
+| 15. Volver a conectar | Después de proyectar, con el receptor activo, desconecta el móvil y vuelve a acercarlo. Desbloquea la tablet y abre TabRuta. Comprueba que intenta contactar con el último móvil que proyectó. Pulsa **Pausar búsqueda** y verifica que ya no reintenta. |
 | 16. Vínculo ausente | Si Android confirma que el móvil perdió la vinculación durante el intento, debe aparecer **Vincular de nuevo**. Si ambas partes discrepan, revisa la vinculación con **Abrir Bluetooth**. |
 
 ### Cómo leer el último enlace

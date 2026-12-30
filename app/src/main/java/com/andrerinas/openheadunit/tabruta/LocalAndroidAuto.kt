@@ -93,15 +93,15 @@ internal enum class LocalProblem(val title: String, val explanation: String) {
     APP("Configura Android Auto", "Comprueba la instalación de Google y acepta la configuración inicial de TabRuta."),
     RECEIVER("No se pudo iniciar el receptor", "Abre TabRuta con la tablet desbloqueada y vuelve a conectar."),
     SERVER_OFF("El servidor de Google no está activo",
-        "Android Auto no acepta conexiones en esta tablet. No hay ningún aviso que aceptar. Puedes usar el móvil o activar el servidor en los ajustes de Android Auto."),
+        "Actívalo en los ajustes de Android Auto o usa el móvil."),
     BLOCKED("Android bloqueó el acceso local",
-        "La tablet impide abrir la conexión. Puedes usar Android Auto desde el móvil."),
+        "Usa Android Auto desde el móvil."),
     NO_RESPONSE("El servidor no responde",
-        "No se pudo establecer la conexión local. Si activaste el servidor de Google, comprueba que siga activo."),
+        "Comprueba que el servidor de Google sigue activo."),
     UNREACHABLE("Conexión local no disponible",
-        "Android no ha podido abrir la conexión en esta tablet. Puedes usar la proyección desde el móvil."),
+        "Puedes usar la proyección desde el móvil."),
     SESSION("El servidor respondió sin iniciar la proyección",
-        "Google aceptó la conexión local, pero no llegó a iniciar Android Auto. Comprueba que se puedan añadir coches y que la tablet permita la proyección."),
+        "Comprueba que se puedan añadir coches y que la tablet permita la proyección."),
     ROLE("Faltan permisos de proyección",
-        "Android Auto no tiene todos los permisos de sistema en esta tablet. Instalar otra APK puede no resolverlo. Puedes usar la proyección del móvil.")
+        "Esta tablet puede requerir Android Auto de fábrica. Puedes usar el móvil.")
 }
