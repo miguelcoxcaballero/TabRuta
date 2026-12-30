@@ -1,0 +1,2 @@
+cd6e0a430d236a9d3793f7ecafaf89e7ad465032663be7f7218987ff5edc180a  TabRuta-1.1.4.apk
+341d890deb80a490e54e6beb1f209565a0da366768eb556ad8fcccf5078695de  TabRuta-fuentes-1.1.4.zip
