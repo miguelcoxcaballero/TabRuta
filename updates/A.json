@@ -2,15 +2,24 @@
   "schemaVersion": 1,
   "channel": "A",
   "latest": {
-    "version": "1.1.7",
-    "versionCode": 9,
-    "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.7/TabRuta-1.1.7.apk",
-    "apkSha256": "c888e629515c095e70d771f33d21206a8bfecde6b3ee7af34a15c6d54a5e3298",
-    "apkSizeBytes": 22597621,
-    "changelog": "Zoom suave y diagnóstico de proyección local",
-    "releasedAt": "2026-12-30T20:50:48+00:00"
+    "version": "1.1.8",
+    "versionCode": 10,
+    "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.8/TabRuta-1.1.8.apk",
+    "apkSha256": "7c0b3037f6c3d262967663d35666dff33e66a6696279063aeede4fe24b05126c",
+    "apkSizeBytes": 22603546,
+    "changelog": "Menús más claros y recorte de bordes más preciso",
+    "releasedAt": "2026-12-30T21:42:00+00:00"
   },
   "releases": [
+    {
+      "version": "1.1.8",
+      "versionCode": 10,
+      "apkUrl": "https://github.com/miguelcoxcaballero/TabRuta/releases/download/v1.1.8/TabRuta-1.1.8.apk",
+      "apkSha256": "7c0b3037f6c3d262967663d35666dff33e66a6696279063aeede4fe24b05126c",
+      "apkSizeBytes": 22603546,
+      "changelog": "Menús más claros y recorte de bordes más preciso",
+      "releasedAt": "2026-12-30T21:42:00+00:00"
+    },
     {
       "version": "1.1.7",
       "versionCode": 9,
